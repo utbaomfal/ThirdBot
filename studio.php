@@ -210,7 +210,7 @@ body.running #hint,body.running #guiBox{display:none}
   <div id="status"><span id="st-tool"></span><span id="st-sel"></span><span id="st-parts"></span><span id="st-save" style="margin-left:auto"></span></div>
 </div>
 <div id="toast"></div><pre id="err"></pre>
-<script>window.STUDIO_CFG = <?= json_encode(['title' => $cfg['title'], 'user' => $me ? ['id' => $me['id'], 'username' => $me['username'], 'display' => $me['display']] : null], JSON_HEX_TAG | JSON_HEX_AMP) ?>;
+<script>window.STUDIO_CFG = <?= json_encode(['title' => $cfg['title'], 'user' => $me ? ['id' => $me['id'], 'username' => $me['username'], 'display' => $me['display']] : null, 'character' => $cfg['character'], 'animation' => $cfg['animation']], JSON_HEX_TAG | JSON_HEX_AMP) ?>;
 window.addEventListener('error', e => { const x = document.getElementById('err'); x.style.display = 'block'; x.textContent += 'Fel: ' + e.message + ' (' + (e.filename || '').split('/').pop() + ':' + e.lineno + ')\n'; });
 window.addEventListener('unhandledrejection', e => { const x = document.getElementById('err'); x.style.display = 'block'; x.textContent += 'Fel: ' + (e.reason && (e.reason.stack || e.reason.message) || e.reason) + '\n'; });</script>
 <script>window.RBX_SCHEMA = <?= trim(file_get_contents(__DIR__ . '/schema.json')) ?>;</script>

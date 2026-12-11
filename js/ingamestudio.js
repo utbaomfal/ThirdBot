@@ -45,8 +45,14 @@ const CSS = `
 #isPanel .isi .ops{display:flex;gap:6px}
 #isPanel .ishint{color:#8a8f99;font-size:10px;margin-top:8px}`;
 
+let active = null;
+// Stnger studion och stdar upp (anvnds nr t.ex. en annan mall vljs i studio.php).
+export function destroyIngameStudio() {
+  if (!active) return;
+  const c = active; active = null; c();
+}
 export function createIngameStudio({ avatar, accId, camera, scene, renderer }) {
-  if (!avatar || !avatar.userData) return;
+  if (!avatar || !avatar.userData || active) return;
   const $ = id => document.getElementById(id);
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
   const root = document.createElement('div');
@@ -185,7 +191,15 @@ export function createIngameStudio({ avatar, accId, camera, scene, renderer }) {
   }
   $('isBtn').onclick = () => toggle();
   $('isClose').onclick = () => toggle(false);
-  addEventListener('keydown', e => { if (e.code === 'F6' && !e.repeat) { e.preventDefault(); toggle(); } });
+  const onKeyDown = e => { if (e.code === 'F6' && !e.repeat) { e.preventDefault(); toggle(); } };
+  addEventListener('keydown', onKeyDown);
+  active = () => {
+    removeEventListener('keydown', onKeyDown);
+    window.__isStudioOpen = false;
+    if (tc) { try { tc.detach(); } catch (e) { } if (tc.parent) tc.parent.remove(tc); try { tc.dispose(); } catch (e) { } }
+    if (itemObj) { AVI.disposeItem(itemObj); itemObj = null; }
+    root.remove();
+  };
 
   $('isCat').onchange = () => { cur.cat = $('isCat').value; };
   $('isJoint').onchange = () => { cur.joint = $('isJoint').value; refreshMeshes(); };

@@ -464,6 +464,7 @@ $('#b-free').onclick = () => setFreeLook(!freeLook);
 const look = (dx, dy, k) => { cam.yaw -= dx * k; cam.pitch = clamp(cam.pitch - dy * k, -1.55, 1.55); };
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('mousedown', e => {
+  if (window.__isStudioOpen) return;
   if (freeLook) return;
   if (e.button === 2) { rmb = true; try { const pr = canvas.requestPointerLock(); if (pr && pr.catch) pr.catch(() => {}); } catch (err) {} return; }
   if (e.button !== 0) return;
@@ -498,6 +499,7 @@ canvas.addEventListener('mousedown', e => {
   }
 });
 addEventListener('mousemove', e => {
+  if (window.__isStudioOpen && !document.pointerLockElement) return;
   if (rmb || freeLook) { look(e.movementX, e.movementY, freeLook ? 0.0035 : 0.005); return; }
   if (press) {
     const dx = e.clientX - press.lx, dy = e.clientY - press.ly; press.lx = e.clientX; press.ly = e.clientY;
@@ -1121,7 +1123,30 @@ const TEMPLATES = [
       add('Part', 'Island Grass', [0, 0.5, 0], [44, 1, 44], '#58a64b', { Material: 'Grass' }); add('Part', 'Island Rock', [0, -4, 0], [34, 8, 34], '#7b6a5a', { Material: 'Slate' }); add('Part', 'Island Tip', [0, -12, 0], [14, 8, 14], '#6a5a4b', { Material: 'Slate' });
       [[-12, -10], [14, -12], [-14, 12], [12, 14]].forEach(([x, z]) => tree(add, x, z, 1, 1)); [[60, 6, 4], [-58, 14, -8], [20, 28, 60]].forEach(([x, y, z], i) => add('Part', 'Small Island ' + (i + 1), [x, y, z], [14, 2, 14], '#58a64b', { Material: 'Grass' })); } },
   { id: 'empty', name: 'Empty', icon: '🌌', bg: 'linear-gradient(180deg,#0f1220,#1d2140)', desc: 'Nothing but a spawn in the dark. Build everything yourself.', build(m) { m.sky = '#161a2e'; m.baseplate = { enabled: false, size: 512, color: '#4f9a43' }; spawnAt(m, 1, [0, 0.5, 0]); } },
+  { id: 'clothing', name: 'Clothing / Items', icon: '👕', bg: 'linear-gradient(135deg,#335fff,#9b6bff)', desc: 'Item Studio: build hats, hair, glasses, t-shirts and accessories from parts on a rig, then publish them for all players.', build(m) { } },
 ];
+let itemMode = null;
+async function enterItemStudio() {
+  if (!USER || +USER.id !== 1000000001) { toast('Only the item creator can open the Item Studio.'); return; }
+  if (itemMode) { toast('Item Studio is already open (F6).'); return; }
+  try {
+    const [CH, RG, IS] = await Promise.all([import('./character.js' + Q), import('./rig.js' + Q), import('./ingamestudio.js' + Q)]);
+    const C = window.STUDIO_CFG || {};
+    const chars = CH.createCharacters(scene, { character: Object.assign({ nameTag: false }, C.character || {}), animation: C.animation || {} }, RG.RIG);
+    const avatar = chars.makeAvatar(1, '');
+    scene.add(avatar);
+    itemMode = { avatar };
+    cam.pos = [4, 7, 13]; cam.yaw = Math.PI * 0.85; cam.pitch = -0.12;
+    hideHome();
+    IS.createIngameStudio({ avatar, accId: +USER.id, camera, scene, renderer });
+  } catch (e) { toast('Could not open Item Studio: ' + e.message, 4000); }
+}
+function exitItemStudio() {
+  if (!itemMode) return;
+  import('./ingamestudio.js' + Q).then(IS => { if (IS.destroyIngameStudio) IS.destroyIngameStudio(); }).catch(() => { });
+  scene.remove(itemMode.avatar);
+  itemMode = null;
+}
 const homeEl = $('#home');
 function showHome(tab) {
   homeEl.hidden = false; $('#h-user').textContent = USER ? '👤 ' + USER.username : 'Not logged in';
@@ -1134,11 +1159,14 @@ const hideHome = () => { homeEl.hidden = true; };
 homeEl.querySelectorAll('aside button[data-tab]').forEach(b => { b.onclick = () => showHome(b.dataset.tab); });
 $('#h-close').onclick = hideHome;
 function renderTemplates() {
-  $('#tgrid').innerHTML = TEMPLATES.map(t => `<button class="tc" data-t="${t.id}"><div class="tp" style="background:${t.bg}">${t.icon}</div><div class="tn">${esc(t.name)}</div><div class="td">${esc(t.desc)}</div></button>`).join('');
+  const list = TEMPLATES.filter(t => t.id !== 'clothing' || (USER && +USER.id === 1000000001));
+  $('#tgrid').innerHTML = list.map(t => `<button class="tc" data-t="${t.id}"><div class="tp" style="background:${t.bg}">${t.icon}</div><div class="tn">${esc(t.name)}</div><div class="td">${esc(t.desc)}</div></button>`).join('');
   $('#tgrid').querySelectorAll('.tc').forEach(c => { c.onclick = () => newFromTemplate(c.dataset.t); });
 }
 function newFromTemplate(id) {
   const t = TEMPLATES.find(x => x.id === id); if (!t) return;
+  if (id === 'clothing') { enterItemStudio(); return; }
+  exitItemStudio();
   if (!gameId && countNodes(map) > 1 && !confirm('Your current game is not published yet. Replace it with a new one?')) return;
   const m = newMap(); t.build(m); m.name = ''; m.settings.genre = id === 'obby' ? 'Obby' : 'All';
   loadMap(m, null); saveDraft(); try { window.history.replaceState(null, '', 'studio.php'); } catch (e) { }
