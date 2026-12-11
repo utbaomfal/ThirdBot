@@ -10,8 +10,8 @@ function showError(msg) {
 }
 addEventListener('error', e => showError('Fel: ' + e.message + ' (' + (e.filename || '').split('/').pop() + ':' + e.lineno + ')'));
 addEventListener('unhandledrejection', e => showError('Fel: ' + (e.reason && (e.reason.stack || e.reason.message) || e.reason)));
-const [{ createCharacters, mat, angleLerp, createChat }, { createPhysics }, { createNetwork }, { RIG }] = await Promise.all([
-  import('./character.js' + V), import('./physics.js' + V), import('./network.js' + V), import('./rig.js' + V)
+const [{ createCharacters, mat, angleLerp, createChat }, { createPhysics }, { createNetwork }, { RIG }, { applyEquipped }] = await Promise.all([
+  import('./character.js' + V), import('./physics.js' + V), import('./network.js' + V), import('./rig.js' + V), import('./avataritems.js' + V)
 ]);
 
 const MAP = window.GAME_MAP || null;   // karta byggd i Studio (annars den vanliga sandboxen)
@@ -180,7 +180,10 @@ function pickSpawn() {
 }
 let spawnAt = pickSpawn();
 physics.spawn(spawnAt[0], spawnAt[1], spawnAt[2]);
+const myItems = ACC && Array.isArray(ACC.equipped) ? ACC.equipped.slice(0, 12).map(x => +x || 0) : [];
+identity.eq = myItems;                       // följer med i positionspaketen så andra klienter renderar samma avatar
 const avatar = characters.makeAvatar(identity.seed || identity.num, myName());
+if (myItems.length) applyEquipped(avatar, myItems, true);
 let myRy = 0;
 
 // ---------- Humanoid / hälsa ----------

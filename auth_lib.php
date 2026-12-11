@@ -261,6 +261,6 @@ function pres_get($id) {
     $f = ACC_DIR . '/presence/' . (int)$id . '.json'; if (!is_file($f)) return ['status' => 'offline', 'game' => null];
     $d = json_decode((string)@file_get_contents($f), true);
     if (!is_array($d) || time() - (int)($d['t'] ?? 0) > PRES_ONLINE_SECS) return ['status' => 'offline', 'game' => null];
-    $g = isset($d['game']) && is_string($d['game']) && preg_match('/^(sandbox|[a-f0-9]{8})$/', $d['game']) ? $d['game'] : null;
+    $g = isset($d['game']) && is_string($d['game']) && preg_match('/^(sandbox|draft|[a-f0-9]{8}|[0-9]{10})$/', $d['game']) ? $d['game'] : null;
     return ['status' => $g ? 'ingame' : 'online', 'game' => $g];
 }

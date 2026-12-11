@@ -17,7 +17,14 @@ function gm_dirs() {
     if (!is_file($ht)) @file_put_contents($ht, "Options -Indexes\n<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\nDeny from all\n</IfModule>\n");
     return is_dir(GAMES_DIR) && is_writable(GAMES_DIR);
 }
-function gm_valid_id($id) { return is_string($id) && preg_match('/^[a-f0-9]{8}$/', $id); }
+function gm_valid_id($id) { return is_string($id) && (preg_match('/^[0-9]{10}$/', $id) || preg_match('/^[a-f0-9]{8}$/', $id)); }
+// Nytt spel-id: numeriskt (10 siffror, som UserId:n), sekventiellt från 1000000001. Räknaren lever i indexet.
+function gm_next_id() {
+    $games = gm_index(); $next = 1000000001;
+    foreach ($games as $g) if (preg_match('/^[0-9]{10}$/', (string)$g['id'])) $next = max($next, (int)$g['id'] + 1);
+    while (isset($games[(string)$next])) $next++;
+    return (string)$next;
+}
 
 function gm_default_settings() {
     return ['genre' => 'All', 'age' => 'all', 'maxPlayers' => 20, 'public' => true, 'devices' => ['computer' => true, 'phone' => true, 'tablet' => true], 'enableApi' => false, 'allowHttp' => false];

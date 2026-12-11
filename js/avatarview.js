@@ -1,7 +1,7 @@
 // Avatar på profilsidan: samma figur som i spelet. 2D = stillbild framifrån, 3D = dra för att snurra. Renderar bara när 3D-vyn syns.
-export async function createAvatarView(box, seed, cfg) {
+export async function createAvatarView(box, seed, cfg, eq = []) {
   const Q = new URL(import.meta.url).search;
-  const [{ createCharacters }, { RIG }] = await Promise.all([import('./character.js' + Q), import('./rig.js' + Q)]);
+  const [{ createCharacters }, { RIG }, { applyEquipped }] = await Promise.all([import('./character.js' + Q), import('./rig.js' + Q), import('./avataritems.js' + Q)]);
   const THREE = window.THREE, W = box.clientWidth || 300, H = box.clientHeight || 380;
   const c2 = { character: { ...cfg.character, nameTag: false }, animation: cfg.animation };
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
@@ -32,7 +32,12 @@ export async function createAvatarView(box, seed, cfg) {
     if (m === '2d') { av.rotation.y = 0; } else if (!raf) raf = requestAnimationFrame(loop);
   }
   show('2d');
-  return { show };
+  if (Array.isArray(eq) && eq.length) applyEquipped(av, eq, true);
+  function setItems(ids) {                 // garderoben ropar på detta: ny utrustning + ny 2D-bild
+    applyEquipped(av, Array.isArray(ids) ? ids : [], true);
+    if (mode === '2d') { av.rotation.y = 0; av.updateMatrixWorld(true); renderer.render(scene, camera); img.src = cv.toDataURL('image/png'); }
+  }
+  return { show, setItems };
 }
 
 // Liten porträttbild (data-URL) av en avatar – används i Esc-menyns Players-flik. Delad renderare, cachad per seed.

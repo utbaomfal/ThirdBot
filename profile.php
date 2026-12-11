@@ -27,6 +27,13 @@ site_head($display, $me, '<style>
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.msg{color:var(--red);font-size:12px;min-height:16px}
 input.t{height:36px;border-radius:6px;border:1px solid var(--line);background:#232527;color:#fff;padding:0 10px;font:600 14px Montserrat,Arial,sans-serif;width:230px}
 @media(max-width:760px){.head{grid-template-columns:1fr}.stage{margin:0 auto}}
+.ward{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.wi{background:var(--card2);border:2px solid transparent;border-radius:8px;padding:10px;cursor:pointer;transition:transform .1s,border-color .1s}
+.wi:hover{transform:translateY(-2px)}
+.wi.on{border-color:var(--green);background:#264238}
+.wi b{display:block;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wi span{font-size:11px;color:var(--sub)}
+.wi .sw{display:block;height:6px;border-radius:3px;margin:6px 0}
 </style>' . $three);
 ?>
 <div class="wrap">
@@ -70,13 +77,20 @@ input.t{height:36px;border-radius:6px;border:1px solid var(--line);background:#2
 <?php if ($games): ?><div class="grid"><?php foreach ($games as $e) echo game_card($e, $accounts); ?></div>
 <?php else: ?><div class="empty"><?= $isMe ? 'You have not published any games yet. <a href="studio.php" style="text-decoration:underline">Open Studio</a> and create one!' : 'No public games yet.' ?></div><?php endif; ?>
 </div>
+<?php if ($isMe): ?>
+  <h2>Avatar Editor <span class="pill">Wardrobe</span></h2>
+  <div class="card"><p class="sub" style="margin:0 0 12px">Klicka på en artikel för att ta på/ta av den. Din avatar sparas och visas likadant för alla spelare.</p>
+    <div class="ward" id="wardrobe"><span class="sub">Laddar katalogen …</span></div>
+  </div>
+<?php endif; ?>
 <script type="module">
 const $ = i => document.getElementById(i), UID = <?= (int)$u['id'] ?>;
 const CFG = <?= json_encode(['character' => $cfg['character'], 'animation' => $cfg['animation']]) ?>;
 (async () => {
   try {
     const { createAvatarView } = await import('./js/avatarview.js?v=<?= $ver ?>');
-    const view = await createAvatarView($('stage'), UID, CFG);
+    const EQ0 = <?= json_encode(array_values($u['equipped'] ?? [])) ?>;
+    const view = await createAvatarView($('stage'), UID, CFG, EQ0);
     const set = m => { view.show(m); $('b2').classList.toggle('on', m === '2d'); $('b3').classList.toggle('on', m === '3d'); };
     $('b2').onclick = () => set('2d'); $('b3').onclick = () => set('3d');
   } catch (e) { $('stage').insertAdjacentHTML('afterbegin', '<div style="padding:20px;color:#bdbebe">Could not load the avatar.</div>'); console.error(e); }
@@ -105,5 +119,32 @@ const en = $('editnick'); if (en) en.onclick = () => {
   const save = async () => { const j = await post('setdisplay', { display: $('nn').value }); if (j.ok) location.reload(); else $('nm').textContent = j.error || 'Could not save.'; };
   $('ns').onclick = save; $('nn').onkeydown = e => { if (e.key === 'Enter') save(); };
 };
+<?php if ($isMe): ?>
+let EQ = <?= json_encode(array_values($u['equipped'] ?? [])) ?>;
+(async () => {
+  try {
+    const { loadCatalog, withCatalog, catLabel } = await import('./js/avataritems.js?v=<?= $ver ?>');
+    await loadCatalog();
+    withCatalog(cat => {
+      const items = [...cat.values()].sort((a, b) => b.id - a.id);
+      const el = $('wardrobe');
+      el.innerHTML = items.length ? items.map(it => {
+        const on = EQ.includes(it.id);
+        return `<div class="wi ${on ? 'on' : ''}" data-id="${it.id}" title="#${it.id}"><b>${it.name.replace(/[<>&]/g, '')}</b><span>#${it.id} · ${catLabel(it.cat)} · ${it.joint}</span><span class="sw" style="background:${it.color}"></span><span>${on ? '✓ Worn' : 'Wear'}</span></div>`;
+      }).join('') : '<span class="sub">No items published yet.</span>';
+      el.querySelectorAll('.wi').forEach(card => card.onclick = async () => {
+        const id = +card.dataset.id;
+        EQ = EQ.includes(id) ? EQ.filter(x => x !== id) : [...EQ, id].slice(0, 12);
+        const r = await fetch('api.php?action=avatar_equip', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch' }, body: JSON.stringify({ ids: EQ }) });
+        const j = await r.json().catch(() => ({}));
+        if (!j.ok) { EQ = j.equipped || EQ.filter(x => x !== id); return; }
+        EQ = j.equipped; view.setItems(EQ);
+        card.classList.toggle('on', EQ.includes(id));
+        card.children[3].textContent = EQ.includes(id) ? '✓ Worn' : 'Wear';
+      });
+    });
+  } catch (e) { console.error(e); }
+})();
+<?php endif; ?>
 </script>
 <?php site_foot();

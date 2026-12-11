@@ -21,7 +21,7 @@ $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
 if ($origin !== '' && parse_url($origin, PHP_URL_HOST) !== ($_SERVER['HTTP_HOST'] ? preg_replace('/:\d+$/', '', $_SERVER['HTTP_HOST']) : '')) fail('Cross-site requests are not allowed', 403);
 
 $g = (string)($_GET['g'] ?? '');
-if ($g !== 'sandbox' && $g !== 'draft' && !preg_match('/^[a-f0-9]{8}$/', $g)) fail('Bad game id');
+if ($g !== 'sandbox' && $g !== 'draft' && !preg_match('/^[a-f0-9]{8}$/', $g) && !preg_match('/^[0-9]{10}$/', $g)) fail('Bad game id');
 if ($g !== 'sandbox' && $g !== 'draft') {
     require_once __DIR__ . '/games_lib.php';
     if (!is_file(__DIR__ . '/games/' . $g . '.json')) fail('Game does not exist', 404);

@@ -3,10 +3,11 @@
 $cfg = require __DIR__ . '/config.php';
 if (is_file(__DIR__ . '/apinator_config.php')) require_once __DIR__ . '/apinator_config.php';
 require_once __DIR__ . '/auth_lib.php';
+require_once __DIR__ . '/avatar_items_lib.php';
 $acct = auth_user();          // inloggad användare (eller null = gäst)
 
 $g = (string)($_GET['g'] ?? 'sandbox');
-if ($g !== 'sandbox' && $g !== 'draft' && !preg_match('/^[a-f0-9]{8}$/', $g)) { http_response_code(404); exit('Spelet finns inte.'); }
+if ($g !== 'sandbox' && $g !== 'draft' && !preg_match('/^[0-9]{10}$/', $g) && !preg_match('/^[a-f0-9]{8}$/', $g)) { http_response_code(404); exit('Spelet finns inte.'); }
 $room = 'presence-game-' . $g;      // varje spel har sitt eget rum
 if ($g === 'sandbox') $room = $cfg['network']['room'];
 
@@ -60,7 +61,9 @@ $public = $cfg;
 unset($public['roblox']);        // API-nyckeln får aldrig skickas till webbläsaren
 $public['gameId'] = $g;
 $public['maxPlayers'] = ($map !== null) ? (int)$map['settings']['maxPlayers'] : (int)($cfg['maxPlayers'] ?? 50);   // serverns maxgräns (Game Settings)
-$public['account'] = $acct ? ['userId' => $acct['id'], 'username' => $acct['username'], 'display' => $acct['display']] : null;
+$acctRec = $acct ? acc_load($acct['id']) : null;
+$equipped = $acctRec && is_array($acctRec['equipped'] ?? null) ? avi_existing_ids($acctRec['equipped']) : [];
+$public['account'] = $acct ? ['userId' => $acct['id'], 'username' => $acct['username'], 'display' => $acct['display'], 'equipped' => $equipped] : null;
 $public['network']['appKey'] = defined('APINATOR_APP_KEY') ? APINATOR_APP_KEY : '';
 $public['network']['room'] = $room;
 $public['network']['authEndpoint'] = 'play.php?rt_auth=1&g=' . $g;

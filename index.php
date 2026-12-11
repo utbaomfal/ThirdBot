@@ -58,6 +58,9 @@ h2{margin:26px 0 12px;font-size:18px;font-weight:700}
   <a class="logo" href="./"><?= htmlspecialchars($cfg['title']) ?></a>
   <a class="l on" href="./">Home</a>
   <a class="l" href="studio.php">Create</a>
+<?php if ($me && (int)$me['id'] === 1000000001): ?>
+  <a class="l" href="creator.php">Creator</a>
+<?php endif; ?>
   <span class="sp"></span>
   <input id="q" type="search" placeholder="Search games" autocomplete="off">
   <div class="nav-r">

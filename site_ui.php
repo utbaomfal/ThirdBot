@@ -1,6 +1,7 @@
 <?php
 // Delad sidmall (nav + stilar) för game.php och profile.php.
 require_once __DIR__ . '/games_lib.php';
+require_once __DIR__ . '/avatar_items_lib.php';
 function h($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
 
 function site_head($title, $me, $extraHead = '') {
@@ -12,6 +13,7 @@ function site_head($title, $me, $extraHead = '') {
     echo '<style>' . SITE_CSS . '</style>' . $extraHead . '</head><body>';
     echo '<nav><a class="logo" href="./">' . $t . '</a><a class="l" href="./">Home</a><a class="l" href="studio.php">Create</a><span class="sp"></span>';
     if ($me) {
+        if (avi_is_creator($me)) echo '<a class="l" href="creator.php">Creator</a>';
         echo '<a class="who" href="profile.php?u=' . h($me['username']) . '" title="My profile · User ID ' . (int)$me['id'] . '"><span class="av">' . h(strtoupper(substr($me['username'], 0, 1))) . '</span>' . h($me['display']) . '</a><button class="btn gr sm" id="logout">Log Out</button>';
     } else {
         echo '<a class="btn o sm" href="login.php?next=' . rawurlencode(ltrim($_SERVER['REQUEST_URI'] ?? '', '/')) . '">Log In</a><a class="btn sm" href="signup.php">Sign Up</a>';

@@ -8,6 +8,7 @@
 // Ägarskap = hemlig token som webbläsaren sparar när man publicerar (inga konton).
 
 require_once __DIR__ . '/games_lib.php';
+require_once __DIR__ . '/avatar_items_lib.php';
 const MAX_GAMES = 1000;
 const MAX_BODY  = 6000000;     // byte
 const MAX_PARTS = 2000;
@@ -28,7 +29,7 @@ function ensure_dir() {
     $ht = GAMES_DIR . '/.htaccess';
     if (!is_file($ht)) @file_put_contents($ht, "Options -Indexes\n<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\nDeny from all\n</IfModule>\n");
 }
-function valid_id($id) { return is_string($id) && preg_match('/^[a-f0-9]{8}$/', $id); }
+function valid_id($id) { return gm_valid_id($id); }
 function game_path($id) { return GAMES_DIR . '/' . $id . '.json'; }
 function write_atomic($path, $data) {
     $tmp = $path . '.' . bin2hex(random_bytes(4)) . '.tmp';
@@ -182,6 +183,12 @@ if ($action === 'thumb') {
     header('Content-Type: image/jpeg'); readfile(GAMES_DIR . '/' . $id . '.jpg'); exit;
 }
 
+if ($action === 'avatar_items') {              // offentlig katalog (litet JSON, cachas i webbläsaren => nästan ingen fördröjning)
+    $db = avi_read();
+    header_remove('Cache-Control'); header('Cache-Control: public, max-age=30');
+    out(['v' => (int)$db['v'], 'items' => array_map('avi_public', array_values($db['items']))]);
+}
+
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('Okänd åtgärd.', 404);
 if (!acc_same_origin()) fail('Request blocked.', 403);
 
@@ -231,7 +238,7 @@ if ($action === 'publish') {
     } else {                                                // nytt spel
         if (count(gm_index()) >= MAX_GAMES) fail('Servern är full (max ' . MAX_GAMES . ' spel).', 507);
         if (count(acc_load($meId)['games'] ?? []) >= 50) fail('You can have at most 50 games.', 429);
-        do { $id = bin2hex(random_bytes(4)); } while (is_file(game_path($id)));
+        do { $id = gm_next_id(); } while (is_file(game_path($id)));
     }
     $rec = ['id' => $id, 'ownerId' => $meId, 'created' => $created, 'updated' => $now, 'map' => $map];
     if (!write_atomic(game_path($id), json_encode($rec, JSON_UNESCAPED_UNICODE))) fail('Kunde inte spara spelet.', 500);
@@ -258,6 +265,47 @@ if ($action === 'delete') {
     gm_index_mutate(function (&$games) use ($id) { unset($games[$id]); });
     acc_remove_game($meId, $id);
     out(['ok' => true]);
+}
+
+if ($action === 'avatar_item_save') {           // skapa/uppdatera artikel – bara skaparkontot (uid 1000000001)
+    if (!avi_is_creator($me)) fail('Only the item creator can publish avatar items.', 403);
+    $in = read_body();
+    $fields = avi_clean($in['item'] ?? null);
+    if (!$fields) fail('Ogiltig artikel (namn krävs).');
+    $now = time();
+    $res = avi_mutate(function (&$db) use ($in, $fields, $me, $now) {
+        if (count($db['items']) >= AVI_MAX_ITEMS && empty($in['item']['id'])) return ['err' => 'Item catalog is full.', 'code' => 507];
+        $id = (int)($in['item']['id'] ?? 0);
+        if ($id) {
+            $old = $db['items'][(string)$id] ?? null;
+            if (!$old || (int)$old['creator'] !== (int)$me['id']) return ['err' => 'Artikeln finns inte.', 'code' => 404];
+            $db['items'][(string)$id] = $old + $fields + ['updated' => $now];
+        } else {
+            $id = (int)$db['next']++;
+            $db['items'][(string)$id] = $fields + ['id' => $id, 'creator' => (int)$me['id'], 'created' => $now, 'updated' => $now];
+        }
+        $db['v'] = (int)($db['v'] ?? 1) + 1;
+        return ['id' => $id];
+    });
+    if (!$res) fail('Kunde inte spara artikeln.', 500);
+    if (isset($res['err'])) fail($res['err'], $res['code'] ?? 400);
+    $db = avi_read();
+    out(['ok' => true, 'item' => avi_public($db['items'][(string)$res['id']])]);
+}
+if ($action === 'avatar_item_delete') {
+    if (!avi_is_creator($me)) fail('Only the item creator can delete avatar items.', 403);
+    $in = read_body(); $id = (string)(int)($in['id'] ?? 0);
+    avi_mutate(function (&$db) use ($id) { if (isset($db['items'][$id])) { unset($db['items'][$id]); $db['v'] = (int)($db['v'] ?? 1) + 1; } });
+    out(['ok' => true]);
+}
+if ($action === 'avatar_equip') {               // vem som helst som är inloggad kan utrusta artiklar (som Roblox Avatar Editor)
+    if (!$me) fail('Please log in first.', 401);
+    $in = read_body();
+    $ids = avi_existing_ids(is_array($in['ids'] ?? null) ? $in['ids'] : []);
+    if (count($ids) > AVI_MAX_EQUIPPED) fail('Du kan som mest utrusta ' . AVI_MAX_EQUIPPED . ' artiklar.', 400);
+    if (!acc_rate('equip:' . $meId, 30, 60)) fail('Slow down a little.', 429);
+    acc_save_user($meId, ['equipped' => $ids]);
+    out(['ok' => true, 'equipped' => $ids]);
 }
 
 fail('Okänd åtgärd.', 404);
