@@ -5,7 +5,7 @@ const THREE = window.THREE;
 import { mat } from './character.js';
 
 export const CATS = ['tshirt', 'shirt', 'pants', 'hat', 'hair', 'glasses', 'accessory'];
-export const SHAPES = ['box', 'cylinder', 'ball', 'wedge'];
+export const SHAPES = ['box', 'cylinder', 'ball', 'wedge', 'fire', 'sparkle', 'smoke'];
 export const JOINTS = ['head', 'torso', 'armL', 'armR', 'legL', 'legR'];
 const CAT_LABEL = { tshirt: 'T-Shirt', shirt: 'Shirt', pants: 'Pants', hat: 'Hat', hair: 'Hair', glasses: 'Glasses', accessory: 'Accessory' };
 export const catLabel = c => CAT_LABEL[c] || c;
@@ -76,22 +76,100 @@ function wedgeGeo(sx, sy, sz) {
 }
 export function itemMesh(def) {
   const s = def.size || [1, 1, 1];
-  let g;
-  if (def.shape === 'cylinder') g = new THREE.CylinderGeometry(s[0] / 2, s[0] / 2, s[1], 14);
-  else if (def.shape === 'ball') g = new THREE.SphereGeometry(Math.max(s[0], s[1], s[2]) / 2, 14, 10);
-  else if (def.shape === 'wedge') g = wedgeGeo(s[0], s[1], s[2]);
-  else g = new THREE.BoxGeometry(s[0], s[1], s[2]);
-  const m = new THREE.Mesh(g, mat(def.color || '#ffffff'));
-  m.castShadow = m.receiveShadow = true;
+  let obj;
+  if (PARTICLE[def.shape]) {
+    obj = particleObj(def, s);                                  // partikelemitters: GPU-drivna THREE.Points
+  } else {
+    let g;
+    if (def.shape === 'cylinder') g = new THREE.CylinderGeometry(s[0] / 2, s[0] / 2, s[1], 14);
+    else if (def.shape === 'ball') g = new THREE.SphereGeometry(Math.max(s[0], s[1], s[2]) / 2, 14, 10);
+    else if (def.shape === 'wedge') g = wedgeGeo(s[0], s[1], s[2]);
+    else g = new THREE.BoxGeometry(s[0], s[1], s[2]);
+    obj = new THREE.Mesh(g, mat(def.color || '#ffffff'));
+    obj.castShadow = obj.receiveShadow = true;
+  }
   const p = def.pos || [0, 0, 0], r = def.rot || [0, 0, 0];
-  m.position.set(p[0], p[1], p[2]);
-  m.rotation.set(r[0] * D, r[1] * D, r[2] * D);
-  m.userData.isItem = true;
-  return m;
+  obj.position.set(p[0], p[1], p[2]);
+  obj.rotation.set(r[0] * D, r[1] * D, r[2] * D);
+  obj.userData.isItem = true;
+  obj.userData.base = s.slice();
+  return obj;
+}
+// Skriv tillbaka gizmo-drag (TransformControls) till en parts definierade pos/rot/size.
+export function syncPartFromMesh(p, m) {
+  if (!p || !m) return p;
+  p.pos = [m.position.x, m.position.y, m.position.z].map(v => Math.round(v * 100) / 100);
+  p.rot = [m.rotation.x, m.rotation.y, m.rotation.z].map(v => Math.round(v / D));
+  const base = m.userData.base || p.size || [1, 1, 1];
+  p.size = base.map((b, i) => Math.round(Math.max(0.05, Math.min(6, b * m.scale.getComponent(i))) * 100) / 100);
+  return p;
+}
+// ---------- partikelemitters (fire, sparkle, smoke) ----------
+const PARTICLE = {
+  fire: { rate: 0.9, colA: '#ffe066', colB: '#ff4422', alpha: 0.9, add: true, count: 36 },
+  sparkle: { rate: 0.35, colA: '#ffffff', colB: '#ffdd55', alpha: 0.95, add: true, count: 30 },
+  smoke: { rate: 0.22, colA: '#aaaaaa', colB: '#444444', alpha: 0.3, add: false, count: 30 },
+};
+const P_VS = `
+uniform float uTime, uRate, uRise, uSway, uSize;
+attribute float aSeed;
+varying float vLife, vTw;
+void main() {
+  float life = fract(uTime * uRate + aSeed * 7.31);
+  vLife = life;
+  vec3 p = position;
+  p.y += life * uRise;
+  p.x += sin(uTime * (1.5 + aSeed) + aSeed * 40.0) * uSway * life;
+  p.z += cos(uTime * (1.3 + aSeed * 0.7) + aSeed * 29.0) * uSway * life;
+  vTw = 0.6 + 0.4 * sin(uTime * (8.0 + aSeed * 6.0) + aSeed * 90.0);
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  gl_PointSize = uSize * (1.0 - life * 0.5) * (0.7 + 0.3 * vTw) * (60.0 / max(1.0, -mv.z));
+  gl_Position = projectionMatrix * mv;
+}`;
+const P_FS = `
+precision mediump float;
+uniform vec3 uColA, uColB;
+uniform float uAlpha;
+varying float vLife, vTw;
+void main() {
+  vec2 d = gl_PointCoord - vec2(0.5);
+  float a = smoothstep(0.5, 0.05, length(d)) * uAlpha * (1.0 - vLife) * (0.55 + 0.45 * vTw);
+  if (a < 0.02) discard;
+  gl_FragColor = vec4(mix(uColA, uColB, vLife), a);
+}`;
+function particleObj(def, s) {
+  const cfg = PARTICLE[def.shape] || PARTICLE.fire;
+  const N = cfg.count;
+  const pos = new Float32Array(N * 3), seed = new Float32Array(N);
+  for (let i = 0; i < N; i++) {
+    pos[i * 3] = (Math.random() - 0.5) * s[0] * 0.6;
+    pos[i * 3 + 1] = -s[1] / 2 + Math.random() * s[1] * 0.2;
+    pos[i * 3 + 2] = (Math.random() - 0.5) * s[2] * 0.6;
+    seed[i] = Math.random();
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
+  const m = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 }, uRate: { value: cfg.rate }, uRise: { value: s[1] }, uSway: { value: Math.min(s[0], s[2]) * 0.35 },
+      uSize: { value: Math.max(6, Math.min(48, Math.min(s[0], s[2]) * 14)) },
+      uColA: { value: new THREE.Color(cfg.colA) }, uColB: { value: new THREE.Color(cfg.colB) }, uAlpha: { value: cfg.alpha },
+    },
+    vertexShader: P_VS, fragmentShader: P_FS,
+    transparent: true, depthWrite: false,
+    blending: cfg.add ? THREE.AdditiveBlending : THREE.NormalBlending,
+  });
+  const pts = new THREE.Points(g, m);
+  pts.onBeforeRender = (r, sc, cam, geo, mat) => { mat.uniforms.uTime.value = performance.now() * 0.001; };
+  return pts;
 }
 export function disposeItem(m) {
   if (m.parent) m.parent.remove(m);
-  m.traverse(o => { if (o.geometry) o.geometry.dispose(); });
+  m.traverse(o => {
+    if (o.geometry) o.geometry.dispose();
+    if (o.material && o.material.isShaderMaterial) o.material.dispose();   // partiklar: egna material, måste disposas
+  });
 }
 // Parts i en artikel: nya artiklar har parts[] (flera delar, som en Roblox-modell);
 // gamla enpartsartiklar har formen på toppnivå.

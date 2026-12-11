@@ -45,7 +45,7 @@ const CSS = `
 #isPanel .isi .ops{display:flex;gap:6px}
 #isPanel .ishint{color:#8a8f99;font-size:10px;margin-top:8px}`;
 
-export function createIngameStudio({ avatar, accId }) {
+export function createIngameStudio({ avatar, accId, camera, scene, renderer }) {
   if (!avatar || !avatar.userData) return;
   const $ = id => document.getElementById(id);
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
@@ -57,12 +57,22 @@ export function createIngameStudio({ avatar, accId }) {
     <div class="isrow"><input type="text" id="isName" maxlength="40" placeholder="Item name"></div>
     <div class="isrow"><label>Cat</label><select id="isCat"></select><label>Joint</label><select id="isJoint"></select></div>
     <div class="ismsg" id="isMsg"></div>
+    <div class="isrow">
+      <button class="isb" data-tc="translate">Move</button>
+      <button class="isb" data-tc="rotate">Rotate</button>
+      <button class="isb" data-tc="scale">Scale</button>
+    </div>
     <div class="issec">Explorer <span class="pill" id="isCount">1/24</span></div>
     <div id="isParts"></div>
     <div class="isrow">
       <button class="isb" data-add="box">+Box</button><button class="isb" data-add="cylinder">+Cyl</button>
       <button class="isb" data-add="ball">+Ball</button><button class="isb" data-add="wedge">+Wedge</button>
       <button class="isb" id="isDup">Dup</button><button class="isb" id="isDel">Del</button>
+    </div>
+    <div class="isrow">
+      <button class="isb isgo" data-add="fire">+Fire</button>
+      <button class="isb isgo" data-add="sparkle">+Sparkles</button>
+      <button class="isb isgo" data-add="smoke">+Smoke</button>
     </div>
     <div class="issec">Properties <span class="pill" id="isSel">Part1</span></div>
     <div class="isrow"><label>Shape</label><select id="isShape"></select><input type="color" id="isColor" value="#ffffff"></div>
@@ -82,6 +92,25 @@ export function createIngameStudio({ avatar, accId }) {
 
   let cur = null, sel = 0, itemObj = null;
   const P0 = () => cur.parts[sel];
+  // transform-gizmo: Move/Rotate/Scale-pilar på vald part (Roblox Studio-verktyg i spelet)
+  let tc = null;
+  if (THREE.TransformControls && camera && scene && renderer) {
+    tc = new THREE.TransformControls(camera, renderer.domElement);
+    tc.setSize(0.8); tc.setSpace('local'); scene.add(tc);
+    tc.addEventListener('objectChange', () => {
+      const m = itemObj && itemObj.children[sel];
+      if (m) { AVI.syncPartFromMesh(P0(), m); renderProps(); }
+    });
+    document.querySelectorAll('#isPanel [data-tc]').forEach(b => b.onclick = () => {
+      tc.setMode(b.dataset.tc);
+      document.querySelectorAll('#isPanel [data-tc]').forEach(x => x.style.background = x === b ? '#335fff' : '');
+    });
+  }
+  function updateGizmo() {
+    if (!tc) return;
+    const m = itemObj && itemObj.children[sel];
+    if (m && $('isPanel').classList.contains('open')) tc.attach(m); else tc.detach();
+  }
   const newPart = shape => ({ shape, color: '#ffffff', pos: (DEF_POS[cur ? cur.joint : 'head']).slice(), rot: [0, 0, 0], size: [1, 1, 1] });
   for (const c of AVI.CATS) $('isCat').add(new Option(AVI.catLabel(c), c));
   $('isCat').value = 'hat';
@@ -112,7 +141,7 @@ export function createIngameStudio({ avatar, accId }) {
   function rebuild() {
     refreshMeshes();
     if (sel >= cur.parts.length) sel = cur.parts.length - 1;
-    renderExplorer(); renderProps();
+    renderExplorer(); renderProps(); updateGizmo();
   }
   function resetItem() {
     cur = { id: 0, name: '', cat: $('isCat').value, joint: $('isJoint').value, parts: [newPart('box')] };
@@ -148,10 +177,11 @@ export function createIngameStudio({ avatar, accId }) {
     const p = $('isPanel');
     const willOpen = force !== undefined ? force : !p.classList.contains('open');
     p.classList.toggle('open', willOpen);
+    window.__isStudioOpen = willOpen;
     if (willOpen) {
       if (document.pointerLockElement) document.exitPointerLock();
-      openList();
-    }
+      openList(); updateGizmo();
+    } else if (tc) tc.detach();
   }
   $('isBtn').onclick = () => toggle();
   $('isClose').onclick = () => toggle(false);

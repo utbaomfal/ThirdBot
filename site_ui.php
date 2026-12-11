@@ -11,7 +11,7 @@ function site_head($title, $me, $extraHead = '') {
     echo '<title>' . h($title) . ' – ' . $t . '</title>';
     echo '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800&display=swap">';
     echo '<style>' . SITE_CSS . '</style>' . $extraHead . '</head><body>';
-    echo '<nav><a class="logo" href="./">' . $t . '</a><a class="l" href="./">Home</a><a class="l" href="studio.php">Create</a><span class="sp"></span>';
+    echo '<nav><a class="logo" href="./">' . $t . '</a><a class="l" href="./">Home</a><a class="l" href="studio.php">Create</a><a class="l" href="marketplace.php">Marketplace</a><span class="sp"></span>';
     if ($me) {
         if (avi_is_creator($me)) echo '<a class="l" href="creator.php">Creator</a>';
         echo '<a class="who" href="profile.php?u=' . h($me['username']) . '" title="My profile · User ID ' . (int)$me['id'] . '"><span class="av">' . h(strtoupper(substr($me['username'], 0, 1))) . '</span>' . h($me['display']) . '</a><button class="btn gr sm" id="logout">Log Out</button>';

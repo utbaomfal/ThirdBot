@@ -86,11 +86,12 @@ input.t{height:36px;border-radius:6px;border:1px solid var(--line);background:#2
 <script type="module">
 const $ = i => document.getElementById(i), UID = <?= (int)$u['id'] ?>;
 const CFG = <?= json_encode(['character' => $cfg['character'], 'animation' => $cfg['animation']]) ?>;
+let avView = null;
 (async () => {
   try {
     const { createAvatarView } = await import('./js/avatarview.js?v=<?= $ver ?>');
     const EQ0 = <?= json_encode(array_values($u['equipped'] ?? [])) ?>;
-    const view = await createAvatarView($('stage'), UID, CFG, EQ0);
+    avView = await createAvatarView($('stage'), UID, CFG, EQ0);
     const set = m => { view.show(m); $('b2').classList.toggle('on', m === '2d'); $('b3').classList.toggle('on', m === '3d'); };
     $('b2').onclick = () => set('2d'); $('b3').onclick = () => set('3d');
   } catch (e) { $('stage').insertAdjacentHTML('afterbegin', '<div style="padding:20px;color:#bdbebe">Could not load the avatar.</div>'); console.error(e); }
@@ -138,7 +139,7 @@ let EQ = <?= json_encode(array_values($u['equipped'] ?? [])) ?>;
         const r = await fetch('api.php?action=avatar_equip', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch' }, body: JSON.stringify({ ids: EQ }) });
         const j = await r.json().catch(() => ({}));
         if (!j.ok) { EQ = j.equipped || EQ.filter(x => x !== id); return; }
-        EQ = j.equipped; view.setItems(EQ);
+        EQ = j.equipped; if (avView) avView.setItems(EQ);
         card.classList.toggle('on', EQ.includes(id));
         card.children[3].textContent = EQ.includes(id) ? '✓ Worn' : 'Wear';
       });

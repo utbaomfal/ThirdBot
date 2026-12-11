@@ -11,7 +11,7 @@ const AVI_FILE = AVI_DIR . '/avatar_items.json';
 const AVI_FIRST_ID = 1000000001;
 const AVI_CREATOR_ID = 1000000001;          // bara den här användaren får skapa/publicera artiklar
 const AVI_CATS   = ['tshirt', 'shirt', 'pants', 'hat', 'hair', 'glasses', 'accessory'];
-const AVI_SHAPES = ['box', 'cylinder', 'ball', 'wedge'];
+const AVI_SHAPES = ['box', 'cylinder', 'ball', 'wedge', 'fire', 'sparkle', 'smoke'];   // fire/sparkle/smoke = partikelemitters
 const AVI_JOINTS = ['head', 'torso', 'armL', 'armR', 'legL', 'legR'];
 const AVI_MAX_ITEMS = 500;
 const AVI_MAX_EQUIPPED = 12;

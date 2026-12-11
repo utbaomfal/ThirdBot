@@ -15,6 +15,7 @@ if (!avi_is_creator($me)) {
 $ver = max(array_map('filemtime', glob(__DIR__ . '/js/*.js')));
 $three = '<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>';
 $orbit = '<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>';
+$trans = '<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/TransformControls.js"></script>';
 site_head('Creator', $me, '<style>
 .stb{display:flex;gap:10px;flex-wrap:wrap;align-items:center;background:var(--card);border-radius:10px;padding:10px 14px;margin-top:14px}
 .stb label{font-size:12px;color:var(--sub);font-weight:700;display:flex;gap:6px;align-items:center}
@@ -61,6 +62,9 @@ site_head('Creator', $me, '<style>
     <button class="btn gr sm" id="dup">Duplicate part</button>
     <button class="btn gr sm" id="del">Delete part</button>
     <button class="btn g" id="pub">Publish</button>
+    <span class="pill" style="cursor:pointer" data-tc="translate">Move</span>
+    <span class="pill" style="cursor:pointer" data-tc="rotate">Rotate</span>
+    <span class="pill" style="cursor:pointer" data-tc="scale">Scale</span>
     <span id="msg"></span>
   </div>
   <div class="cols">
@@ -72,6 +76,11 @@ site_head('Creator', $me, '<style>
         <button class="btn gr sm" data-add="cylinder">+ Cylinder</button>
         <button class="btn gr sm" data-add="ball">+ Ball</button>
         <button class="btn gr sm" data-add="wedge">+ Wedge</button>
+      </div>
+      <div class="addrow">
+        <button class="btn g sm" data-add="fire">+ Fire</button>
+        <button class="btn g sm" data-add="sparkle">+ Sparkles</button>
+        <button class="btn g sm" data-add="smoke">+ Smoke</button>
       </div>
     </div>
     <div class="stage" id="stage">
@@ -99,7 +108,7 @@ site_head('Creator', $me, '<style>
 const CFG = <?= json_encode(['character' => $cfg['character'], 'animation' => $cfg['animation']]) ?>;
 const $ = i => document.getElementById(i);
 const THREE = window.THREE;
-const { SHAPES, JOINTS, catLabel, itemMesh, disposeItem, loadCatalog, withCatalog } = await import('./js/avataritems.js?v=<?= $ver ?>');
+const { SHAPES, JOINTS, catLabel, itemMesh, disposeItem, syncPartFromMesh, loadCatalog, withCatalog } = await import('./js/avataritems.js?v=<?= $ver ?>');
 const { createCharacters } = await import('./js/character.js?v=<?= $ver ?>');
 const { RIG } = await import('./js/rig.js?v=<?= $ver ?>');
 
@@ -188,7 +197,7 @@ function renderProps() {
   $('pshape').value = p.shape; $('pcolor').value = p.color;
   for (const [id, key, idx] of FIELDS) $(id).value = p[key][idx];
 }
-function rebuild() { refreshMeshes(); updateAnchor(); if (sel >= cur.parts.length) sel = cur.parts.length - 1; renderExplorer(); renderProps(); }
+function rebuild() { refreshMeshes(); updateAnchor(); if (sel >= cur.parts.length) sel = cur.parts.length - 1; renderExplorer(); renderProps(); updateGizmo(); }
 
 // ---------- properties inputs ----------
 $('pshape').onchange = () => { P0().shape = $('pshape').value; rebuild(); };
@@ -227,7 +236,7 @@ renderer.domElement.addEventListener('pointerup', e => {
   const r = renderer.domElement.getBoundingClientRect();
   ptr.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
   ray.setFromCamera(ptr, camera);
-  if (!itemObj) return;
+  if (!itemObj || (tc && (tc.dragging || tc.axis))) return;
   const hits = ray.intersectObjects(itemObj.children, false);
   if (hits.length) { sel = hits[0].object.userData.partIdx || 0; renderExplorer(); renderProps(); }
 });
@@ -275,6 +284,25 @@ function renderList() {
       await post('avatar_item_delete', { id: +b.dataset.del }); renderList();
     });
   });
+}
+// transform-gizmo: Move/Rotate/Scale-pilar på den valda parten (som Roblox Studio)
+let tc = null;
+if (THREE.TransformControls) {
+  tc = new THREE.TransformControls(camera, renderer.domElement);
+  tc.setSize(0.8); tc.setSpace('local'); scene.add(tc);
+  tc.addEventListener('dragging-changed', e => { if (controls) controls.enabled = !e.value; });
+  tc.addEventListener('objectChange', () => {
+    const m = itemObj && itemObj.children[sel];
+    if (m) { syncPartFromMesh(P0(), m); renderProps(); }
+  });
+  document.querySelectorAll('[data-tc]').forEach(b => b.onclick = () => {
+    tc.setMode(b.dataset.tc);
+    document.querySelectorAll('[data-tc]').forEach(x => x.style.background = x === b ? '#335fff' : '');
+  });
+}
+function updateGizmo() {
+  const m = itemObj && itemObj.children[sel];
+  if (tc) { if (m) tc.attach(m); else tc.detach(); }
 }
 (function loop() {
   requestAnimationFrame(loop);

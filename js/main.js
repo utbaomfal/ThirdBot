@@ -186,7 +186,7 @@ const avatar = characters.makeAvatar(identity.seed || identity.num, myName());
 if (myItems.length) applyEquipped(avatar, myItems, true);
 // In-game Item Studio: bara skaparkontot (uid 1000000001) fr knappen och F6
 if (ACC && +ACC.userId === 1000000001) {
-  import('./ingamestudio.js' + V).then(({ createIngameStudio }) => createIngameStudio({ avatar, accId: +ACC.userId })).catch(() => { });
+  import('./ingamestudio.js' + V).then(({ createIngameStudio }) => createIngameStudio({ avatar, accId: +ACC.userId, camera, scene, renderer })).catch(() => { });
 }
 let myRy = 0;
 
@@ -401,10 +401,11 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { const k = CODE[e.code]; if (k) keys[k] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
-addEventListener('mousedown', e => { if (e.target === canvas && !(menu && menu.isOpen())) dragging = true; });
+addEventListener('mousedown', e => { if (e.target === canvas && !(menu && menu.isOpen()) && !window.__isStudioOpen) dragging = true; });
 addEventListener('mouseup', () => dragging = false);
 addEventListener('mousemove', e => {
   if (!dragging && !shiftLock) return;
+  if (window.__isStudioOpen && !document.pointerLockElement) return;   // Item Studio: gizmo-drag ror inte kameran
   if (chat.state.typing || (menu && menu.isOpen())) return;
   camYaw -= e.movementX * CAM.sensitivity * sensMul;
   camPitch = Math.max(CAM.minPitch, Math.min(CAM.maxPitch, camPitch + e.movementY * CAM.sensitivity * sensMul * (CAM.invertY ? -1 : 1)));
