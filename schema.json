@@ -1,0 +1,2163 @@
+{
+ "v": 1,
+ "bases": {
+  "BasePart": {
+   "Position": {
+    "t": "vec3",
+    "d": [
+     0,
+     5,
+     0
+    ],
+    "g": "Transform",
+    "min": -2000,
+    "max": 2000,
+    "step": 0.5
+   },
+   "Size": {
+    "t": "vec3",
+    "d": [
+     4,
+     1,
+     2
+    ],
+    "g": "Transform",
+    "min": 0.1,
+    "max": 2048,
+    "step": 0.5
+   },
+   "Color": {
+    "t": "color",
+    "d": "#a3a2a5",
+    "g": "Appearance"
+   },
+   "Transparency": {
+    "t": "num",
+    "d": 0,
+    "g": "Appearance",
+    "min": 0,
+    "max": 1,
+    "step": 0.1
+   },
+   "Material": {
+    "t": "enum",
+    "d": "Plastic",
+    "g": "Appearance",
+    "o": [
+     "Plastic",
+     "SmoothPlastic",
+     "Neon",
+     "Glass",
+     "Metal",
+     "Wood",
+     "Brick",
+     "Concrete",
+     "Grass",
+     "Ice",
+     "Sand",
+     "Marble",
+     "Slate",
+     "ForceField"
+    ]
+   },
+   "Anchored": {
+    "t": "bool",
+    "d": true,
+    "g": "Behavior"
+   },
+   "CanCollide": {
+    "t": "bool",
+    "d": true,
+    "g": "Behavior"
+   },
+   "CanTouch": {
+    "t": "bool",
+    "d": true,
+    "g": "Behavior"
+   },
+   "Rotation": {
+    "t": "vec3",
+    "d": [
+     0,
+     0,
+     0
+    ],
+    "g": "Transform",
+    "min": -360,
+    "max": 360,
+    "step": 1,
+    "label": "Rotation (X, Y, Z °)"
+   },
+   "CollisionGroup": {
+    "t": "str",
+    "d": "Default",
+    "g": "Behavior",
+    "max": 100,
+    "label": "CollisionGroup (PhysicsService)"
+   }
+  },
+  "GuiObject": {
+   "Position": {
+    "t": "udim2",
+    "d": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "g": "Layout"
+   },
+   "Size": {
+    "t": "udim2",
+    "d": [
+     0,
+     100,
+     0,
+     100
+    ],
+    "g": "Layout"
+   },
+   "AnchorPoint": {
+    "t": "vec2",
+    "d": [
+     0,
+     0
+    ],
+    "g": "Layout",
+    "min": -1,
+    "max": 2,
+    "step": 0.1
+   },
+   "Rotation": {
+    "t": "num",
+    "d": 0,
+    "g": "Layout",
+    "min": -360,
+    "max": 360
+   },
+   "ZIndex": {
+    "t": "int",
+    "d": 1,
+    "g": "Layout",
+    "min": -100,
+    "max": 100
+   },
+   "LayoutOrder": {
+    "t": "int",
+    "d": 0,
+    "g": "Layout",
+    "min": -1000,
+    "max": 1000
+   },
+   "Visible": {
+    "t": "bool",
+    "d": true,
+    "g": "Layout"
+   },
+   "ClipsDescendants": {
+    "t": "bool",
+    "d": false,
+    "g": "Layout"
+   },
+   "BackgroundColor3": {
+    "t": "color",
+    "d": "#a3a2a5",
+    "g": "Appearance"
+   },
+   "BackgroundTransparency": {
+    "t": "num",
+    "d": 0,
+    "g": "Appearance",
+    "min": 0,
+    "max": 1,
+    "step": 0.1
+   },
+   "BorderColor3": {
+    "t": "color",
+    "d": "#1b2a35",
+    "g": "Appearance"
+   },
+   "BorderSizePixel": {
+    "t": "int",
+    "d": 1,
+    "g": "Appearance",
+    "min": 0,
+    "max": 20
+   },
+   "Active": {
+    "t": "bool",
+    "d": false,
+    "g": "Behavior"
+   }
+  },
+  "TextBase": {
+   "Text": {
+    "t": "str",
+    "d": "",
+    "g": "Text",
+    "max": 200
+   },
+   "TextColor3": {
+    "t": "color",
+    "d": "#1b2a35",
+    "g": "Text"
+   },
+   "TextSize": {
+    "t": "int",
+    "d": 18,
+    "g": "Text",
+    "min": 4,
+    "max": 96
+   },
+   "TextTransparency": {
+    "t": "num",
+    "d": 0,
+    "g": "Text",
+    "min": 0,
+    "max": 1,
+    "step": 0.1
+   },
+   "Font": {
+    "t": "enum",
+    "d": "Gotham",
+    "g": "Text",
+    "o": [
+     "Gotham",
+     "GothamBold",
+     "SourceSans",
+     "SourceSansBold",
+     "Arial",
+     "ArialBold",
+     "Code",
+     "Cartoon",
+     "Fantasy"
+    ]
+   },
+   "TextXAlignment": {
+    "t": "enum",
+    "d": "Center",
+    "g": "Text",
+    "o": [
+     "Left",
+     "Center",
+     "Right"
+    ]
+   },
+   "TextYAlignment": {
+    "t": "enum",
+    "d": "Center",
+    "g": "Text",
+    "o": [
+     "Top",
+     "Center",
+     "Bottom"
+    ]
+   },
+   "TextWrapped": {
+    "t": "bool",
+    "d": true,
+    "g": "Text"
+   },
+   "TextScaled": {
+    "t": "bool",
+    "d": false,
+    "g": "Text"
+   },
+   "RichText": {
+    "t": "bool",
+    "d": false,
+    "g": "Text"
+   },
+   "TextStrokeColor3": {
+    "t": "color",
+    "d": "#000000",
+    "g": "Text"
+   },
+   "TextStrokeTransparency": {
+    "t": "num",
+    "d": 1,
+    "g": "Text",
+    "min": 0,
+    "max": 1,
+    "step": 0.1
+   },
+   "LineHeight": {
+    "t": "num",
+    "d": 1,
+    "g": "Text",
+    "min": 0.5,
+    "max": 3,
+    "step": 0.1
+   },
+   "TextTruncate": {
+    "t": "enum",
+    "d": "None",
+    "g": "Text",
+    "o": [
+     "None",
+     "AtEnd"
+    ]
+   }
+  },
+  "ImageBase": {
+   "Image": {
+    "t": "asset",
+    "d": "",
+    "g": "Image",
+    "max": 300,
+    "label": "Image (rbxassetid:// or https)"
+   },
+   "ImageColor3": {
+    "t": "color",
+    "d": "#ffffff",
+    "g": "Image"
+   },
+   "ImageTransparency": {
+    "t": "num",
+    "d": 0,
+    "g": "Image",
+    "min": 0,
+    "max": 1,
+    "step": 0.1
+   },
+   "ScaleType": {
+    "t": "enum",
+    "d": "Stretch",
+    "g": "Image",
+    "o": [
+     "Stretch",
+     "Fit",
+     "Crop"
+    ]
+   }
+  },
+  "Click": {
+   "ToggleTarget": {
+    "t": "ref",
+    "d": 0,
+    "g": "Behavior",
+    "refs": "GuiObject",
+    "label": "Click toggles"
+   },
+   "AutoButtonColor": {
+    "t": "bool",
+    "d": true,
+    "g": "Behavior"
+   }
+  }
+ },
+ "classes": {
+  "Part": {
+   "cat": "3D Parts & Building",
+   "bases": [
+    "BasePart"
+   ],
+   "props": {
+    "Shape": {
+     "t": "enum",
+     "d": "Block",
+     "g": "Appearance",
+     "o": [
+      "Block",
+      "Ball",
+      "Cylinder"
+     ]
+    }
+   },
+   "icon": "P",
+   "color": null
+  },
+  "MeshPart": {
+   "cat": "3D Parts & Building",
+   "bases": [
+    "BasePart"
+   ],
+   "props": {
+    "MeshId": {
+     "t": "asset",
+     "d": "",
+     "g": "Appearance",
+     "max": 300,
+     "label": "MeshId (rbxassetid://…)"
+    },
+    "TextureID": {
+     "t": "asset",
+     "d": "",
+     "g": "Appearance",
+     "max": 300,
+     "label": "TextureID"
+    },
+    "MeshSize": {
+     "t": "vec3",
+     "d": [
+      0,
+      0,
+      0
+     ],
+     "g": "Appearance",
+     "min": 0,
+     "max": 4096,
+     "step": 0.1,
+     "label": "MeshSize (native, 0 = auto)"
+    }
+   },
+   "icon": "M",
+   "color": null
+  },
+  "WedgePart": {
+   "cat": "3D Parts & Building",
+   "bases": [
+    "BasePart"
+   ],
+   "props": {
+    "Orientation": {
+     "t": "enum",
+     "d": 0,
+     "g": "Transform",
+     "o": [
+      0,
+      90,
+      180,
+      270
+     ]
+    }
+   },
+   "icon": "W",
+   "color": null
+  },
+  "CornerWedgePart": {
+   "cat": "3D Parts & Building",
+   "bases": [
+    "BasePart"
+   ],
+   "props": {
+    "Orientation": {
+     "t": "enum",
+     "d": 0,
+     "g": "Transform",
+     "o": [
+      0,
+      90,
+      180,
+      270
+     ]
+    }
+   },
+   "icon": "C",
+   "color": null
+  },
+  "SpawnLocation": {
+   "cat": "3D Parts & Building",
+   "bases": [
+    "BasePart"
+   ],
+   "props": {},
+   "icon": "S",
+   "color": null,
+   "defaults": {
+    "Size": [
+     6,
+     1,
+     6
+    ],
+    "Color": "#6d6e68"
+   }
+  },
+  "Seat": {
+   "cat": "3D Parts & Building",
+   "bases": [
+    "BasePart"
+   ],
+   "props": {
+    "Disabled": {
+     "t": "bool",
+     "d": false,
+     "g": "Behavior"
+    }
+   },
+   "icon": "s",
+   "color": null,
+   "defaults": {
+    "Size": [
+     2,
+     0.5,
+     2
+    ]
+   }
+  },
+  "Model": {
+   "cat": "3D Parts & Building",
+   "bases": [],
+   "props": {},
+   "icon": "◧",
+   "color": null
+  },
+  "Folder": {
+   "cat": "3D Parts & Building",
+   "bases": [],
+   "props": {},
+   "icon": "▤",
+   "color": null
+  },
+  "Terrain": {
+   "cat": "3D Parts & Building",
+   "bases": [],
+   "props": {
+    "Size": {
+     "t": "num",
+     "d": 256,
+     "g": "Terrain",
+     "min": 32,
+     "max": 1024,
+     "step": 16
+    },
+    "Height": {
+     "t": "num",
+     "d": 18,
+     "g": "Terrain",
+     "min": 0,
+     "max": 120
+    },
+    "Scale": {
+     "t": "num",
+     "d": 60,
+     "g": "Terrain",
+     "min": 8,
+     "max": 300,
+     "label": "Feature size"
+    },
+    "Seed": {
+     "t": "int",
+     "d": 1,
+     "g": "Terrain",
+     "min": 0,
+     "max": 99999
+    },
+    "Color": {
+     "t": "color",
+     "d": "#5d9c4a",
+     "g": "Terrain"
+    },
+    "WaterLevel": {
+     "t": "num",
+     "d": 0,
+     "g": "Terrain",
+     "min": 0,
+     "max": 100,
+     "label": "WaterLevel (0 = none)"
+    },
+    "WaterColor": {
+     "t": "color",
+     "d": "#2f7fd1",
+     "g": "Terrain"
+    },
+    "WaterTransparency": {
+     "t": "num",
+     "d": 0.4,
+     "g": "Terrain",
+     "min": 0,
+     "max": 1,
+     "step": 0.1
+    }
+   },
+   "icon": "T",
+   "color": null
+  },
+  "ParticleEmitter": {
+   "cat": "Effects & Lighting",
+   "bases": [],
+   "props": {
+    "Enabled": {
+     "t": "bool",
+     "d": true,
+     "g": "Emission"
+    },
+    "Rate": {
+     "t": "num",
+     "d": 20,
+     "g": "Emission",
+     "min": 0,
+     "max": 200
+    },
+    "Lifetime": {
+     "t": "vec2",
+     "d": [
+      1,
+      2
+     ],
+     "g": "Emission",
+     "min": 0.1,
+     "max": 20,
+     "step": 0.1
+    },
+    "Speed": {
+     "t": "vec2",
+     "d": [
+      5,
+      10
+     ],
+     "g": "Emission",
+     "min": 0,
+     "max": 100
+    },
+    "SpreadAngle": {
+     "t": "num",
+     "d": 30,
+     "g": "Emission",
+     "min": 0,
+     "max": 180
+    },
+    "EmitDirection": {
+     "t": "enum",
+     "d": "Top",
+     "g": "Emission",
+     "o": [
+      "Top",
+      "Bottom",
+      "Front",
+      "Back",
+      "Left",
+      "Right"
+     ]
+    },
+    "Acceleration": {
+     "t": "vec3",
+     "d": [
+      0,
+      0,
+      0
+     ],
+     "g": "Emission",
+     "min": -100,
+     "max": 100
+    },
+    "Size": {
+     "t": "vec2",
+     "d": [
+      1,
+      0
+     ],
+     "g": "Appearance",
+     "min": 0,
+     "max": 50,
+     "step": 0.1,
+     "label": "Size (start, end)"
+    },
+    "Color": {
+     "t": "color",
+     "d": "#ffffff",
+     "g": "Appearance"
+    },
+    "ColorEnd": {
+     "t": "color",
+     "d": "#ffffff",
+     "g": "Appearance"
+    },
+    "Transparency": {
+     "t": "vec2",
+     "d": [
+      0,
+      1
+     ],
+     "g": "Appearance",
+     "min": 0,
+     "max": 1,
+     "step": 0.1,
+     "label": "Transparency (start, end)"
+    },
+    "LightEmission": {
+     "t": "bool",
+     "d": true,
+     "g": "Appearance"
+    }
+   },
+   "icon": "✦",
+   "color": null
+  },
+  "Fire": {
+   "cat": "Effects & Lighting",
+   "bases": [],
+   "props": {
+    "Enabled": {
+     "t": "bool",
+     "d": true,
+     "g": "Fire"
+    },
+    "Size": {
+     "t": "num",
+     "d": 5,
+     "g": "Fire",
+     "min": 1,
+     "max": 30
+    },
+    "Heat": {
+     "t": "num",
+     "d": 9,
+     "g": "Fire",
+     "min": 1,
+     "max": 25
+    },
+    "Color": {
+     "t": "color",
+     "d": "#ec8b46",
+     "g": "Fire"
+    },
+    "SecondaryColor": {
+     "t": "color",
+     "d": "#8b5037",
+     "g": "Fire"
+    }
+   },
+   "icon": "🔥",
+   "color": null
+  },
+  "Smoke": {
+   "cat": "Effects & Lighting",
+   "bases": [],
+   "props": {
+    "Enabled": {
+     "t": "bool",
+     "d": true,
+     "g": "Smoke"
+    },
+    "Size": {
+     "t": "num",
+     "d": 3,
+     "g": "Smoke",
+     "min": 0.5,
+     "max": 25
+    },
+    "Opacity": {
+     "t": "num",
+     "d": 0.5,
+     "g": "Smoke",
+     "min": 0,
+     "max": 1,
+     "step": 0.1
+    },
+    "RiseVelocity": {
+     "t": "num",
+     "d": 3,
+     "g": "Smoke",
+     "min": 0,
+     "max": 25
+    },
+    "Color": {
+     "t": "color",
+     "d": "#b0b0b0",
+     "g": "Smoke"
+    }
+   },
+   "icon": "☁",
+   "color": null
+  },
+  "Sparkles": {
+   "cat": "Effects & Lighting",
+   "bases": [],
+   "props": {
+    "Enabled": {
+     "t": "bool",
+     "d": true,
+     "g": "Sparkles"
+    },
+    "SparkleColor": {
+     "t": "color",
+     "d": "#fff2a8",
+     "g": "Sparkles"
+    }
+   },
+   "icon": "✧",
+   "color": null
+  },
+  "Explosion": {
+   "cat": "Effects & Lighting",
+   "bases": [],
+   "props": {
+    "BlastRadius": {
+     "t": "num",
+     "d": 4,
+     "g": "Explosion",
+     "min": 1,
+     "max": 100
+    },
+    "ExplosionColor": {
+     "t": "color",
+     "d": "#ff9a3c",
+     "g": "Explosion"
+    },
+    "Visible": {
+     "t": "bool",
+     "d": true,
+     "g": "Explosion"
+    },
+    "Repeat": {
+     "t": "num",
+     "d": 0,
+     "g": "Explosion",
+     "min": 0,
+     "max": 60,
+     "label": "Repeat every (s, 0 = once)"
+    },
+    "Position": {
+     "t": "vec3",
+     "d": [
+      0,
+      5,
+      0
+     ],
+     "g": "Explosion",
+     "min": -2000,
+     "max": 2000
+    }
+   },
+   "icon": "💥",
+   "color": null
+  },
+  "Beam": {
+   "cat": "Effects & Lighting",
+   "bases": [],
+   "props": {
+    "Enabled": {
+     "t": "bool",
+     "d": true,
+     "g": "Beam"
+    },
+    "Attachment1": {
+     "t": "ref",
+     "d": 0,
+     "g": "Beam",
+     "refs": "BasePart",
+     "label": "End part"
+    },
+    "Color": {
+     "t": "color",
+     "d": "#ffffff",
+     "g": "Beam"
+    },
+    "Width": {
+     "t": "num",
+     "d": 0.5,
+     "g": "Beam",
+     "min": 0.05,
+     "max": 20
+    },
+    "Transparency": {
+     "t": "num",
+     "d": 0,
+     "g": "Beam",
+     "min": 0,
+     "max": 1,
+     "step": 0.1
+    },
+    "LightEmission": {
+     "t": "bool",
+     "d": true,
+     "g": "Beam"
+    }
+   },
+   "icon": "━",
+   "color": null
+  },
+  "Trail": {
+   "cat": "Effects & Lighting",
+   "bases": [],
+   "props": {
+    "Enabled": {
+     "t": "bool",
+     "d": true,
+     "g": "Trail"
+    },
+    "Lifetime": {
+     "t": "num",
+     "d": 1,
+     "g": "Trail",
+     "min": 0.1,
+     "max": 10
+    },
+    "Color": {
+     "t": "color",
+     "d": "#ffffff",
+     "g": "Trail"
+    },
+    "ColorEnd": {
+     "t": "color",
+     "d": "#ffffff",
+     "g": "Trail"
+    },
+    "WidthScale": {
+     "t": "num",
+     "d": 1,
+     "g": "Trail",
+     "min": 0.05,
+     "max": 3,
+     "step": 0.05
+    }
+   },
+   "icon": "≈",
+   "color": null
+  },
+  "Highlight": {
+   "cat": "Effects & Lighting",
+   "bases": [],
+   "props": {
+    "Enabled": {
+     "t": "bool",
+     "d": true,
+     "g": "Highlight"
+    },
+    "FillColor": {
+     "t": "color",
+     "d": "#ff0000",
+     "g": "Highlight"
+    },
+    "FillTransparency": {
+     "t": "num",
+     "d": 0.5,
+     "g": "Highlight",
+     "min": 0,
+     "max": 1,
+     "step": 0.1
+    },
+    "OutlineColor": {
+     "t": "color",
+     "d": "#ffffff",
+     "g": "Highlight"
+    },
+    "OutlineTransparency": {
+     "t": "num",
+     "d": 0,
+     "g": "Highlight",
+     "min": 0,
+     "max": 1,
+     "step": 0.1
+    }
+   },
+   "icon": "◎",
+   "color": null
+  },
+  "PointLight": {
+   "cat": "Effects & Lighting",
+   "bases": [],
+   "props": {
+    "Enabled": {
+     "t": "bool",
+     "d": true,
+     "g": "Light"
+    },
+    "Brightness": {
+     "t": "num",
+     "d": 2,
+     "g": "Light",
+     "min": 0,
+     "max": 20,
+     "step": 0.5
+    },
+    "Range": {
+     "t": "num",
+     "d": 16,
+     "g": "Light",
+     "min": 1,
+     "max": 200
+    },
+    "Color": {
+     "t": "color",
+     "d": "#ffffff",
+     "g": "Light"
+    }
+   },
+   "icon": "💡",
+   "color": null
+  },
+  "SpotLight": {
+   "cat": "Effects & Lighting",
+   "bases": [],
+   "props": {
+    "Enabled": {
+     "t": "bool",
+     "d": true,
+     "g": "Light"
+    },
+    "Brightness": {
+     "t": "num",
+     "d": 2,
+     "g": "Light",
+     "min": 0,
+     "max": 20,
+     "step": 0.5
+    },
+    "Range": {
+     "t": "num",
+     "d": 24,
+     "g": "Light",
+     "min": 1,
+     "max": 200
+    },
+    "Color": {
+     "t": "color",
+     "d": "#ffffff",
+     "g": "Light"
+    },
+    "Angle": {
+     "t": "num",
+     "d": 90,
+     "g": "Light",
+     "min": 1,
+     "max": 120
+    },
+    "Face": {
+     "t": "enum",
+     "d": "Front",
+     "g": "Light",
+     "o": [
+      "Top",
+      "Bottom",
+      "Front",
+      "Back",
+      "Left",
+      "Right"
+     ]
+    }
+   },
+   "icon": "🔦",
+   "color": null
+  },
+  "SurfaceLight": {
+   "cat": "Effects & Lighting",
+   "bases": [],
+   "props": {
+    "Enabled": {
+     "t": "bool",
+     "d": true,
+     "g": "Light"
+    },
+    "Brightness": {
+     "t": "num",
+     "d": 2,
+     "g": "Light",
+     "min": 0,
+     "max": 20,
+     "step": 0.5
+    },
+    "Range": {
+     "t": "num",
+     "d": 16,
+     "g": "Light",
+     "min": 1,
+     "max": 200
+    },
+    "Color": {
+     "t": "color",
+     "d": "#ffffff",
+     "g": "Light"
+    },
+    "Angle": {
+     "t": "num",
+     "d": 90,
+     "g": "Light",
+     "min": 1,
+     "max": 120
+    },
+    "Face": {
+     "t": "enum",
+     "d": "Front",
+     "g": "Light",
+     "o": [
+      "Top",
+      "Bottom",
+      "Front",
+      "Back",
+      "Left",
+      "Right"
+     ]
+    }
+   },
+   "icon": "▣",
+   "color": null
+  },
+  "ScreenGui": {
+   "cat": "Interface (GUI)",
+   "bases": [],
+   "props": {
+    "Enabled": {
+     "t": "bool",
+     "d": true,
+     "g": "Behavior"
+    },
+    "DisplayOrder": {
+     "t": "int",
+     "d": 0,
+     "g": "Behavior",
+     "min": -100,
+     "max": 100
+    }
+   },
+   "icon": "▭",
+   "color": null
+  },
+  "SurfaceGui": {
+   "cat": "Interface (GUI)",
+   "bases": [],
+   "props": {
+    "Enabled": {
+     "t": "bool",
+     "d": true,
+     "g": "Behavior"
+    },
+    "Face": {
+     "t": "enum",
+     "d": "Front",
+     "g": "Behavior",
+     "o": [
+      "Top",
+      "Bottom",
+      "Front",
+      "Back",
+      "Left",
+      "Right"
+     ]
+    },
+    "PixelsPerStud": {
+     "t": "num",
+     "d": 50,
+     "g": "Behavior",
+     "min": 10,
+     "max": 200
+    },
+    "Adornee": {
+     "t": "ref",
+     "d": 0,
+     "g": "Behavior",
+     "refs": "BasePart"
+    },
+    "AlwaysOnTop": {
+     "t": "bool",
+     "d": false,
+     "g": "Behavior",
+     "label": "AlwaysOnTop (visible through walls)"
+    }
+   },
+   "icon": "▦",
+   "color": null
+  },
+  "BillboardGui": {
+   "cat": "Interface (GUI)",
+   "bases": [],
+   "props": {
+    "Enabled": {
+     "t": "bool",
+     "d": true,
+     "g": "Behavior"
+    },
+    "Size": {
+     "t": "udim2",
+     "d": [
+      0,
+      200,
+      0,
+      50
+     ],
+     "g": "Layout"
+    },
+    "StudsOffset": {
+     "t": "vec3",
+     "d": [
+      0,
+      3,
+      0
+     ],
+     "g": "Layout",
+     "min": -100,
+     "max": 100
+    },
+    "MaxDistance": {
+     "t": "num",
+     "d": 0,
+     "g": "Behavior",
+     "min": 0,
+     "max": 2000,
+     "label": "MaxDistance (0 = no limit)"
+    },
+    "Adornee": {
+     "t": "ref",
+     "d": 0,
+     "g": "Behavior",
+     "refs": "BasePart"
+    },
+    "AlwaysOnTop": {
+     "t": "bool",
+     "d": false,
+     "g": "Behavior",
+     "label": "AlwaysOnTop (visible through walls)"
+    },
+    "ScaleWithDistance": {
+     "t": "bool",
+     "d": true,
+     "g": "Behavior",
+     "label": "ScaleWithDistance (shrinks when you walk away)"
+    },
+    "ReferenceDistance": {
+     "t": "num",
+     "d": 40,
+     "g": "Behavior",
+     "min": 1,
+     "max": 1000,
+     "step": 1,
+     "label": "ReferenceDistance (studs where Size is exact)"
+    }
+   },
+   "icon": "◫",
+   "color": null
+  },
+  "Frame": {
+   "cat": "Interface (GUI)",
+   "bases": [
+    "GuiObject"
+   ],
+   "props": {},
+   "icon": "▭",
+   "color": null
+  },
+  "ScrollingFrame": {
+   "cat": "Interface (GUI)",
+   "bases": [
+    "GuiObject"
+   ],
+   "props": {
+    "CanvasSize": {
+     "t": "udim2",
+     "d": [
+      0,
+      0,
+      0,
+      400
+     ],
+     "g": "Scroll"
+    },
+    "ScrollBarThickness": {
+     "t": "int",
+     "d": 8,
+     "g": "Scroll",
+     "min": 0,
+     "max": 30
+    },
+    "ScrollingDirection": {
+     "t": "enum",
+     "d": "Y",
+     "g": "Scroll",
+     "o": [
+      "X",
+      "Y",
+      "XY"
+     ]
+    },
+    "ScrollBarImageColor3": {
+     "t": "color",
+     "d": "#000000",
+     "g": "Scroll"
+    },
+    "AutomaticCanvasSize": {
+     "t": "enum",
+     "d": "None",
+     "g": "Scroll",
+     "o": [
+      "None",
+      "X",
+      "Y",
+      "XY"
+     ]
+    },
+    "CanvasPosition": {
+     "t": "vec2",
+     "d": [
+      0,
+      0
+     ],
+     "g": "Scroll",
+     "min": 0,
+     "max": 100000
+    }
+   },
+   "icon": "↕",
+   "color": null
+  },
+  "TextLabel": {
+   "cat": "Interface (GUI)",
+   "bases": [
+    "GuiObject",
+    "TextBase"
+   ],
+   "props": {},
+   "icon": "T",
+   "color": null,
+   "defaults": {
+    "Size": [
+     0,
+     200,
+     0,
+     50
+    ],
+    "Text": "Label"
+   }
+  },
+  "TextButton": {
+   "cat": "Interface (GUI)",
+   "bases": [
+    "GuiObject",
+    "TextBase",
+    "Click"
+   ],
+   "props": {},
+   "icon": "B",
+   "color": null,
+   "defaults": {
+    "Size": [
+     0,
+     200,
+     0,
+     50
+    ],
+    "Text": "Button"
+   }
+  },
+  "TextBox": {
+   "cat": "Interface (GUI)",
+   "bases": [
+    "GuiObject",
+    "TextBase"
+   ],
+   "props": {
+    "PlaceholderText": {
+     "t": "str",
+     "d": "Type here…",
+     "g": "Text",
+     "max": 100
+    },
+    "PlaceholderColor3": {
+     "t": "color",
+     "d": "#6b6b6b",
+     "g": "Text"
+    },
+    "ClearTextOnFocus": {
+     "t": "bool",
+     "d": true,
+     "g": "Behavior"
+    },
+    "MultiLineEditing": {
+     "t": "bool",
+     "d": false,
+     "g": "Behavior"
+    }
+   },
+   "icon": "I",
+   "color": null,
+   "defaults": {
+    "Size": [
+     0,
+     200,
+     0,
+     50
+    ],
+    "TextXAlignment": "Left"
+   }
+  },
+  "ImageLabel": {
+   "cat": "Interface (GUI)",
+   "bases": [
+    "GuiObject",
+    "ImageBase"
+   ],
+   "props": {},
+   "icon": "▨",
+   "color": null,
+   "defaults": {
+    "Size": [
+     0,
+     150,
+     0,
+     150
+    ]
+   }
+  },
+  "ImageButton": {
+   "cat": "Interface (GUI)",
+   "bases": [
+    "GuiObject",
+    "ImageBase",
+    "Click"
+   ],
+   "props": {},
+   "icon": "▨",
+   "color": null,
+   "defaults": {
+    "Size": [
+     0,
+     150,
+     0,
+     150
+    ]
+   }
+  },
+  "ViewportFrame": {
+   "cat": "Interface (GUI)",
+   "bases": [
+    "GuiObject"
+   ],
+   "props": {
+    "Spin": {
+     "t": "bool",
+     "d": true,
+     "g": "Viewport"
+    },
+    "SpinSpeed": {
+     "t": "num",
+     "d": 0.8,
+     "g": "Viewport",
+     "min": 0,
+     "max": 10,
+     "step": 0.1
+    }
+   },
+   "icon": "◈",
+   "color": null,
+   "defaults": {
+    "Size": [
+     0,
+     200,
+     0,
+     200
+    ]
+   }
+  },
+  "UICorner": {
+   "cat": "Interface (GUI)",
+   "bases": [],
+   "props": {
+    "CornerRadius": {
+     "t": "udim",
+     "d": [
+      0,
+      8
+     ],
+     "g": "Modifier"
+    }
+   },
+   "icon": "◜",
+   "color": null
+  },
+  "UIListLayout": {
+   "cat": "Interface (GUI)",
+   "bases": [],
+   "props": {
+    "FillDirection": {
+     "t": "enum",
+     "d": "Vertical",
+     "g": "Modifier",
+     "o": [
+      "Horizontal",
+      "Vertical"
+     ]
+    },
+    "Padding": {
+     "t": "udim",
+     "d": [
+      0,
+      4
+     ],
+     "g": "Modifier"
+    },
+    "HorizontalAlignment": {
+     "t": "enum",
+     "d": "Left",
+     "g": "Modifier",
+     "o": [
+      "Left",
+      "Center",
+      "Right"
+     ]
+    },
+    "VerticalAlignment": {
+     "t": "enum",
+     "d": "Top",
+     "g": "Modifier",
+     "o": [
+      "Top",
+      "Center",
+      "Bottom"
+     ]
+    },
+    "SortOrder": {
+     "t": "enum",
+     "d": "LayoutOrder",
+     "g": "Layout",
+     "o": [
+      "LayoutOrder",
+      "Name"
+     ]
+    }
+   },
+   "icon": "☰",
+   "color": null
+  },
+  "UIGridLayout": {
+   "cat": "Interface (GUI)",
+   "bases": [],
+   "props": {
+    "CellSize": {
+     "t": "udim2",
+     "d": [
+      0,
+      100,
+      0,
+      100
+     ],
+     "g": "Modifier"
+    },
+    "CellPadding": {
+     "t": "udim2",
+     "d": [
+      0,
+      6,
+      0,
+      6
+     ],
+     "g": "Modifier"
+    }
+   },
+   "icon": "▦",
+   "color": null
+  },
+  "UIStroke": {
+   "cat": "Interface (GUI)",
+   "bases": [],
+   "props": {
+    "Thickness": {
+     "t": "num",
+     "d": 2,
+     "g": "Modifier",
+     "min": 0,
+     "max": 30
+    },
+    "Color": {
+     "t": "color",
+     "d": "#000000",
+     "g": "Modifier"
+    },
+    "Transparency": {
+     "t": "num",
+     "d": 0,
+     "g": "Modifier",
+     "min": 0,
+     "max": 1,
+     "step": 0.1
+    }
+   },
+   "icon": "◯",
+   "color": null
+  },
+  "UIGradient": {
+   "cat": "Interface (GUI)",
+   "bases": [],
+   "props": {
+    "Color0": {
+     "t": "color",
+     "d": "#ffffff",
+     "g": "Modifier",
+     "label": "Color (start)"
+    },
+    "Color1": {
+     "t": "color",
+     "d": "#5a5a5a",
+     "g": "Modifier",
+     "label": "Color (end)"
+    },
+    "Rotation": {
+     "t": "num",
+     "d": 90,
+     "g": "Modifier",
+     "min": -360,
+     "max": 360
+    },
+    "Transparency0": {
+     "t": "num",
+     "d": 0,
+     "g": "Modifier",
+     "min": 0,
+     "max": 1,
+     "step": 0.1
+    },
+    "Transparency1": {
+     "t": "num",
+     "d": 0,
+     "g": "Modifier",
+     "min": 0,
+     "max": 1,
+     "step": 0.1
+    }
+   },
+   "icon": "▒",
+   "color": null
+  },
+  "UIScale": {
+   "cat": "Interface (GUI)",
+   "bases": [],
+   "props": {
+    "Scale": {
+     "t": "num",
+     "d": 1,
+     "g": "Modifier",
+     "min": 0.05,
+     "max": 10,
+     "step": 0.1
+    }
+   },
+   "icon": "×",
+   "color": null
+  },
+  "LocalScript": {
+   "cat": "Scripting",
+   "bases": [],
+   "props": {
+    "Source": {
+     "t": "code",
+     "d": "-- LocalScript (Luau). Runs when the game starts.\nprint(\"Hello from LocalScript!\")\n",
+     "g": "Script",
+     "max": 40000
+    },
+    "Disabled": {
+     "t": "bool",
+     "d": false,
+     "g": "Script"
+    }
+   },
+   "icon": "📜",
+   "color": null
+  },
+  "Humanoid": {
+   "cat": "Character",
+   "bases": [],
+   "icon": "🧍",
+   "color": null,
+   "props": {
+    "WalkSpeed": {
+     "t": "num",
+     "d": 16,
+     "g": "Humanoid",
+     "min": 0,
+     "max": 500,
+     "step": 1
+    },
+    "JumpPower": {
+     "t": "num",
+     "d": 50,
+     "g": "Humanoid",
+     "min": 0,
+     "max": 1000,
+     "step": 1
+    },
+    "HipHeight": {
+     "t": "num",
+     "d": 0,
+     "g": "Humanoid",
+     "min": 0,
+     "max": 20,
+     "step": 0.1
+    },
+    "MaxHealth": {
+     "t": "num",
+     "d": 100,
+     "g": "Humanoid",
+     "min": 1,
+     "max": 100000,
+     "step": 1
+    },
+    "Health": {
+     "t": "num",
+     "d": 100,
+     "g": "Humanoid",
+     "min": 0,
+     "max": 100000,
+     "step": 1
+    },
+    "DisplayName": {
+     "t": "str",
+     "d": "",
+     "g": "Humanoid",
+     "max": 40
+    },
+    "AutoRotate": {
+     "t": "bool",
+     "d": true,
+     "g": "Humanoid"
+    },
+    "PlatformStand": {
+     "t": "bool",
+     "d": false,
+     "g": "Humanoid"
+    },
+    "Sit": {
+     "t": "bool",
+     "d": false,
+     "g": "Humanoid"
+    },
+    "AutoHeal": {
+     "t": "bool",
+     "d": true,
+     "g": "Humanoid"
+    },
+    "RespawnTime": {
+     "t": "num",
+     "d": 3,
+     "g": "Humanoid",
+     "min": 0,
+     "max": 60,
+     "step": 0.5
+    },
+    "FallDamage": {
+     "t": "bool",
+     "d": false,
+     "g": "Humanoid"
+    }
+   }
+  },
+  "SpecialMesh": {
+   "cat": "3D Parts & Building",
+   "bases": [],
+   "props": {
+    "MeshType": {
+     "t": "enum",
+     "d": "FileMesh",
+     "g": "Appearance",
+     "o": [
+      "FileMesh",
+      "Brick",
+      "Sphere",
+      "Cylinder",
+      "Wedge"
+     ]
+    },
+    "MeshId": {
+     "t": "asset",
+     "d": "",
+     "g": "Appearance",
+     "max": 300
+    },
+    "TextureId": {
+     "t": "asset",
+     "d": "",
+     "g": "Appearance",
+     "max": 300
+    },
+    "Scale": {
+     "t": "vec3",
+     "d": [
+      1,
+      1,
+      1
+     ],
+     "g": "Appearance",
+     "min": 0.01,
+     "max": 1000,
+     "step": 0.1
+    },
+    "Offset": {
+     "t": "vec3",
+     "d": [
+      0,
+      0,
+      0
+     ],
+     "g": "Appearance",
+     "min": -1000,
+     "max": 1000,
+     "step": 0.1
+    }
+   },
+   "icon": "◭",
+   "color": null
+  },
+  "Decal": {
+   "cat": "3D Parts & Building",
+   "bases": [],
+   "props": {
+    "Texture": {
+     "t": "asset",
+     "d": "",
+     "g": "Appearance",
+     "max": 300
+    },
+    "Face": {
+     "t": "enum",
+     "d": "Front",
+     "g": "Appearance",
+     "o": [
+      "Top",
+      "Bottom",
+      "Front",
+      "Back",
+      "Left",
+      "Right"
+     ]
+    },
+    "Transparency": {
+     "t": "num",
+     "d": 0,
+     "g": "Appearance",
+     "min": 0,
+     "max": 1,
+     "step": 0.1
+    },
+    "Color": {
+     "t": "color",
+     "d": "#ffffff",
+     "g": "Appearance"
+    }
+   },
+   "icon": "▨",
+   "color": null
+  },
+  "Texture": {
+   "cat": "3D Parts & Building",
+   "bases": [],
+   "props": {
+    "Texture": {
+     "t": "asset",
+     "d": "",
+     "g": "Appearance",
+     "max": 300
+    },
+    "Face": {
+     "t": "enum",
+     "d": "Front",
+     "g": "Appearance",
+     "o": [
+      "Top",
+      "Bottom",
+      "Front",
+      "Back",
+      "Left",
+      "Right"
+     ]
+    },
+    "Transparency": {
+     "t": "num",
+     "d": 0,
+     "g": "Appearance",
+     "min": 0,
+     "max": 1,
+     "step": 0.1
+    },
+    "Color": {
+     "t": "color",
+     "d": "#ffffff",
+     "g": "Appearance"
+    },
+    "StudsPerTileU": {
+     "t": "num",
+     "d": 2,
+     "g": "Appearance",
+     "min": 0.1,
+     "max": 500,
+     "step": 0.5
+    },
+    "StudsPerTileV": {
+     "t": "num",
+     "d": 2,
+     "g": "Appearance",
+     "min": 0.1,
+     "max": 500,
+     "step": 0.5
+    }
+   },
+   "icon": "▩",
+   "color": null
+  },
+  "SurfaceAppearance": {
+   "cat": "3D Parts & Building",
+   "bases": [],
+   "props": {
+    "ColorMap": {
+     "t": "asset",
+     "d": "",
+     "g": "Appearance",
+     "max": 300
+    }
+   },
+   "icon": "◪",
+   "color": null
+  },
+  "Sound": {
+   "cat": "Effects & Lighting",
+   "bases": [],
+   "props": {
+    "SoundId": {
+     "t": "asset",
+     "d": "",
+     "g": "Sound",
+     "max": 300,
+     "label": "SoundId (rbxassetid://…)"
+    },
+    "Playing": {
+     "t": "bool",
+     "d": false,
+     "g": "Sound",
+     "label": "Playing (starts with the game)"
+    },
+    "Looped": {
+     "t": "bool",
+     "d": false,
+     "g": "Sound"
+    },
+    "Volume": {
+     "t": "num",
+     "d": 0.5,
+     "g": "Sound",
+     "min": 0,
+     "max": 10,
+     "step": 0.1
+    },
+    "PlaybackSpeed": {
+     "t": "num",
+     "d": 1,
+     "g": "Sound",
+     "min": 0.1,
+     "max": 4,
+     "step": 0.1
+    },
+    "RollOffMinDistance": {
+     "t": "num",
+     "d": 10,
+     "g": "Sound",
+     "min": 0,
+     "max": 10000,
+     "step": 1
+    },
+    "RollOffMaxDistance": {
+     "t": "num",
+     "d": 100,
+     "g": "Sound",
+     "min": 1,
+     "max": 10000,
+     "step": 5
+    }
+   },
+   "icon": "♪",
+   "color": null
+  },
+  "Script": {
+   "cat": "Scripting",
+   "bases": [],
+   "props": {
+    "Source": {
+     "t": "code",
+     "d": "-- Script (Luau). Runs on the server side when the game starts.\nprint(\"Hello from Script!\")\n",
+     "g": "Script",
+     "max": 40000
+    },
+    "Disabled": {
+     "t": "bool",
+     "d": false,
+     "g": "Script"
+    },
+    "RunContext": {
+     "t": "enum",
+     "d": "Legacy",
+     "g": "Script",
+     "o": [
+      "Legacy",
+      "Server",
+      "Client"
+     ]
+    }
+   },
+   "icon": "📄",
+   "color": null
+  },
+  "ModuleScript": {
+   "cat": "Scripting",
+   "bases": [],
+   "props": {
+    "Source": {
+     "t": "code",
+     "d": "-- ModuleScript (Luau). Use require(module) from other scripts.\nlocal module = {}\n\nreturn module\n",
+     "g": "Script",
+     "max": 40000
+    }
+   },
+   "icon": "📦",
+   "color": null
+  },
+  "StringValue": {
+   "cat": "Values & Events",
+   "bases": [],
+   "props": {
+    "Value": {
+     "t": "str",
+     "d": "",
+     "g": "Value",
+     "max": 1000
+    }
+   },
+   "icon": "❝",
+   "color": null
+  },
+  "NumberValue": {
+   "cat": "Values & Events",
+   "bases": [],
+   "props": {
+    "Value": {
+     "t": "num",
+     "d": 0,
+     "g": "Value",
+     "min": -1000000000000.0,
+     "max": 1000000000000.0,
+     "step": 1
+    }
+   },
+   "icon": "№",
+   "color": null
+  },
+  "IntValue": {
+   "cat": "Values & Events",
+   "bases": [],
+   "props": {
+    "Value": {
+     "t": "int",
+     "d": 0,
+     "g": "Value",
+     "min": -2147483648,
+     "max": 2147483647,
+     "step": 1
+    }
+   },
+   "icon": "#",
+   "color": null
+  },
+  "BoolValue": {
+   "cat": "Values & Events",
+   "bases": [],
+   "props": {
+    "Value": {
+     "t": "bool",
+     "d": false,
+     "g": "Value"
+    }
+   },
+   "icon": "☑",
+   "color": null
+  },
+  "ObjectValue": {
+   "cat": "Values & Events",
+   "bases": [],
+   "props": {
+    "Value": {
+     "t": "ref",
+     "d": 0,
+     "g": "Value"
+    }
+   },
+   "icon": "⎔",
+   "color": null
+  },
+  "Color3Value": {
+   "cat": "Values & Events",
+   "bases": [],
+   "props": {
+    "Value": {
+     "t": "color",
+     "d": "#000000",
+     "g": "Value"
+    }
+   },
+   "icon": "◉",
+   "color": null
+  },
+  "Vector3Value": {
+   "cat": "Values & Events",
+   "bases": [],
+   "props": {
+    "Value": {
+     "t": "vec3",
+     "d": [
+      0,
+      0,
+      0
+     ],
+     "g": "Value",
+     "min": -1000000000.0,
+     "max": 1000000000.0,
+     "step": 0.1
+    }
+   },
+   "icon": "⌖",
+   "color": null
+  },
+  "RemoteEvent": {
+   "cat": "Values & Events",
+   "bases": [],
+   "props": {},
+   "icon": "⇄",
+   "color": null
+  },
+  "RemoteFunction": {
+   "cat": "Values & Events",
+   "bases": [],
+   "props": {},
+   "icon": "⇋",
+   "color": null
+  },
+  "BindableEvent": {
+   "cat": "Values & Events",
+   "bases": [],
+   "props": {},
+   "icon": "↯",
+   "color": null
+  },
+  "BindableFunction": {
+   "cat": "Values & Events",
+   "bases": [],
+   "props": {},
+   "icon": "↺",
+   "color": null
+  },
+  "Configuration": {
+   "cat": "Values & Events",
+   "bases": [],
+   "props": {},
+   "icon": "⚙",
+   "color": null
+  }
+ },
+ "cats": [
+  "3D Parts & Building",
+  "Effects & Lighting",
+  "Interface (GUI)",
+  "Character",
+  "Scripting",
+  "Values & Events"
+ ],
+ "groups": [
+  "Data",
+  "Transform",
+  "Appearance",
+  "Layout",
+  "Text",
+  "Image",
+  "Scroll",
+  "Viewport",
+  "Emission",
+  "Fire",
+  "Smoke",
+  "Sparkles",
+  "Explosion",
+  "Beam",
+  "Trail",
+  "Highlight",
+  "Light",
+  "Terrain",
+  "Modifier",
+  "Behavior",
+  "Humanoid",
+  "Script",
+  "Input"
+ ]
+}
