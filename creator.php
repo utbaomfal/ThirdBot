@@ -144,15 +144,6 @@ if (THREE.OrbitControls) {
   stage.addEventListener('wheel', e => { e.preventDefault(); rad = Math.max(4, Math.min(40, rad + e.deltaY * 0.02)); apply(); }, { passive: false });
   apply();
 }
-(function loop() {
-  requestAnimationFrame(loop);
-  if (document.hidden) return;
-  if (controls) controls.update();
-  const m = itemObj && itemObj.children[sel];
-  if (m) { selBox.setFromObject(m); selHl.visible = true; } else selHl.visible = false;
-  renderer.render(scene, camera);
-})();
-
 // ---------- editor state ----------
 const DEF_POS = { head: [0, 5.6, 0], torso: [0, 3, 1.2], armL: [0, -1, 0], armR: [0, -1, 0], legL: [0, -1, 0], legR: [0, -1, 0] };
 const FIELDS = [
@@ -285,6 +276,14 @@ function renderList() {
     });
   });
 }
+(function loop() {
+  requestAnimationFrame(loop);
+  if (document.hidden) return;
+  if (controls) controls.update();
+  const m = itemObj && itemObj.children[sel];
+  if (m) { selBox.setFromObject(m); selHl.visible = true; } else selHl.visible = false;
+  renderer.render(scene, camera);
+})();
 loadCatalog();
 renderList();
 resetItem();

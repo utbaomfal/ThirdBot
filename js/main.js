@@ -184,6 +184,10 @@ const myItems = ACC && Array.isArray(ACC.equipped) ? ACC.equipped.slice(0, 12).m
 identity.eq = myItems;                       // följer med i positionspaketen så andra klienter renderar samma avatar
 const avatar = characters.makeAvatar(identity.seed || identity.num, myName());
 if (myItems.length) applyEquipped(avatar, myItems, true);
+// In-game Item Studio: bara skaparkontot (uid 1000000001) fr knappen och F6
+if (ACC && +ACC.userId === 1000000001) {
+  import('./ingamestudio.js' + V).then(({ createIngameStudio }) => createIngameStudio({ avatar, accId: +ACC.userId })).catch(() => { });
+}
 let myRy = 0;
 
 // ---------- Humanoid / hälsa ----------
