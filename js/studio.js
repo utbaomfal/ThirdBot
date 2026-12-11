@@ -1111,7 +1111,7 @@ function itemPublishDialog() {
       const j = await res.json(); if (j.error) throw new Error(j.error);
       map.name = name; updateGname();
       const url = new URL('marketplace.php', location.href).href;
-      q('.dlg').innerHTML = `<h2>` + EMOJI_PARTY + ` Item published!</h2><p>"${esc(j.item.name)}" (${esc(j.item.cat)}, ${AVI_JOINT_NAMES[j.item.joint] || j.item.joint}, ${j.item.parts.length} part${j.item.parts.length === 1 ? '' : 's'}) is now free in the Marketplace.</p><div class="acts"><button class="b" id="iv-keep">Keep editing</button><a class="b g" style="display:inline-flex;align-items:center;text-decoration:none;color:#fff" href="${esc(url)}" target="_blank">Open Marketplace</a></div>`;
+      q('.dlg').innerHTML = `<h2>🎉 Item published!</h2><p>"${esc(j.item.name)}" (${esc(j.item.cat)}, ${AVI_JOINT_NAMES[j.item.joint] || j.item.joint}, ${j.item.parts.length} part${j.item.parts.length === 1 ? '' : 's'}) is now free in the Marketplace.</p><div class="acts"><button class="b" id="iv-keep">Keep editing</button><a class="b g" style="display:inline-flex;align-items:center;text-decoration:none;color:#fff" href="${esc(url)}" target="_blank">Open Marketplace</a></div>`;
       q('#iv-keep').onclick = m.close;
     } catch (e) {
       q('#iv-go').disabled = false; q('#iv-msg').style.color = '#ff8a8a'; q('#iv-msg').textContent = e.message;
