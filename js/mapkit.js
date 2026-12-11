@@ -94,7 +94,7 @@ export function cleanSettings(s) {
   return out;
 }
 export function newMap() {
-  return { v: 2, name: '', desc: '', author: '', settings: defaultSettings(), sky: '#87ceeb', baseplate: { enabled: true, size: 512, color: '#4f9a43' }, workspace: [], startergui: [], serverscriptservice: [], replicatedstorage: [], serverstorage: [] };
+  return { v: 2, name: '', desc: '', author: '', settings: defaultSettings(), sky: '#87ceeb', baseplate: { enabled: true, size: 512, color: '#4f9a43' }, itemStudio: false, workspace: [], startergui: [], serverscriptservice: [], replicatedstorage: [], serverstorage: [] };
 }
 function migrate(m) {      // gamla kartor (v1) hade en platt lista "parts"
   if (Array.isArray(m.workspace) || !Array.isArray(m.parts)) return m;
@@ -121,7 +121,7 @@ export function sanitizeMap(m) {
   if (!m || typeof m !== 'object') return decorateAll(out);
   m = migrate(m);
   out.name = str(m.name, 40); out.desc = str(m.desc, 300); out.author = str(m.author, 24);
-  out.sky = col(m.sky, out.sky); out.settings = cleanSettings(m.settings);
+  out.sky = col(m.sky, out.sky); out.settings = cleanSettings(m.settings); out.itemStudio = !!m.itemStudio;
   const b = m.baseplate || {};
   out.baseplate = { enabled: b.enabled !== false, size: r3(num(b.size, 16, 2048, 512)), color: col(b.color, '#4f9a43') };
   const st = { n: 0 };

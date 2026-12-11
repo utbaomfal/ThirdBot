@@ -300,6 +300,7 @@ function defaultMap() {
 function loadMap(m, id) {
   map = sanitizeMap(m); gameId = id || null; sel = []; collapsed.clear();
   rebuildBase(); rebuildScene(); rebuildGuiLayer(); history = []; hIdx = -1; commit(); focusSel();
+  syncItemRig();
 }
 
 // =====================================================================
@@ -464,7 +465,6 @@ $('#b-free').onclick = () => setFreeLook(!freeLook);
 const look = (dx, dy, k) => { cam.yaw -= dx * k; cam.pitch = clamp(cam.pitch - dy * k, -1.55, 1.55); };
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('mousedown', e => {
-  if (window.__isStudioOpen) return;
   if (freeLook) return;
   if (e.button === 2) { rmb = true; try { const pr = canvas.requestPointerLock(); if (pr && pr.catch) pr.catch(() => {}); } catch (err) {} return; }
   if (e.button !== 0) return;
@@ -499,7 +499,6 @@ canvas.addEventListener('mousedown', e => {
   }
 });
 addEventListener('mousemove', e => {
-  if (window.__isStudioOpen && !document.pointerLockElement) return;
   if (rmb || freeLook) { look(e.movementX, e.movementY, freeLook ? 0.0035 : 0.005); return; }
   if (press) {
     const dx = e.clientX - press.lx, dy = e.clientY - press.ly; press.lx = e.clientX; press.ly = e.clientY;
@@ -1061,7 +1060,65 @@ function publishDialog(isNew) {
     }
   };
 }
-$('#b-pub').onclick = () => publishDialog(false);
+// ---------- Item Studio (mallen Clothing / Items) ----------
+const AVI_PIV = { head: [0, 0, 0], torso: [0, 0, 0], armL: [1.5, 4, 0], armR: [-1.5, 4, 0], legL: [0.5, 2, 0], legR: [-0.5, 2, 0] };
+const AVI_CATS = ['tshirt', 'shirt', 'pants', 'hat', 'hair', 'glasses', 'accessory'];
+const AVI_JOINT_NAMES = { head: 'Head', torso: 'Torso', armL: 'Left Arm', armR: 'Right Arm', legL: 'Left Leg', legR: 'Right Leg' };
+let itemRig = null, itemRigImport = null;
+function syncItemRig() {
+  if (!map || !map.itemStudio) { if (itemRig) { scene.remove(itemRig); itemRig = null; } return; }
+  if (itemRig) return;
+  const C = window.STUDIO_CFG || {};
+  if (!itemRigImport) itemRigImport = Promise.all([import('./character.js' + Q), import('./rig.js' + Q)]);
+  itemRigImport.then(([CH, RG]) => {
+    if (!map.itemStudio || itemRig) return;
+    const chars = CH.createCharacters(scene, { character: Object.assign({ nameTag: false }, C.character || {}), animation: C.animation || {} }, RG.RIG);
+    itemRig = chars.makeAvatar(1, '');
+    scene.add(itemRig);
+    toast('Item Studio: add parts (Block, Ball, Cylinder, Wedge, Object), place them on the rig, then press Publish to save the item.', 8000);
+  }).catch(() => { });
+}
+function itemPublishDialog() {
+  if (!USER) return loginPrompt();
+  if (+USER.id !== 1000000001) return toast('Only the item creator can publish avatar items.', 4000);
+  const m = modal(`<h2>Publish avatar item</h2>
+    <p style="color:#9a9c9e;line-height:1.5;margin:0 0 10px">Every Part / WedgePart in the Workspace becomes a part of the item (max 24), positioned relative to the attachment below.</p>
+    <div class="f"><label>Name</label><input type="text" id="iv-name" maxlength="40" value="${esc(map.name)}" placeholder="Cool Top Hat"></div>
+    <div class="f"><label>Category</label><select id="iv-cat">${AVI_CATS.map(c => `<option value="${c}">${c}</option>`).join('')}</select></div>
+    <div class="f"><label>Attachment</label><select id="iv-joint">${Object.keys(AVI_JOINT_NAMES).map(j => `<option value="${j}">${AVI_JOINT_NAMES[j]}</option>`).join('')}</select></div>
+    <div class="hint">Items are free and appear in the Marketplace; players equip them from there or their profile wardrobe.</div>
+    <div id="iv-msg" style="min-height:16px;color:#ff8a8a;margin-top:6px"></div>
+    <div class="acts"><button class="b" id="iv-cancel">Cancel</button><button class="b p" id="iv-go">Publish item</button></div>`);
+  const q = s => m.el.querySelector(s);
+  q('#iv-name').focus(); q('#iv-cancel').onclick = m.close;
+  q('#iv-go').onclick = async () => {
+    const name = q('#iv-name').value.trim(); if (!name) { q('#iv-msg').textContent = 'Please enter a name.'; return; }
+    const cat = q('#iv-cat').value, joint = q('#iv-joint').value, piv = AVI_PIV[joint];
+    const shapeOf = n => n.cls === 'WedgePart' ? 'wedge' : ({ Block: 'box', Ball: 'ball', Cylinder: 'cylinder' }[n.p.Shape] || 'box');
+    const parts = [];
+    walk(map.workspace, n => {
+      if ((n.cls !== 'Part' && n.cls !== 'WedgePart') || !n.p || !Array.isArray(n.p.Position)) return;
+      const P = n.p.Position, R = Array.isArray(n.p.Rotation) ? n.p.Rotation : [0, 0, 0], S = Array.isArray(n.p.Size) ? n.p.Size : [1, 1, 1];
+      parts.push({ shape: shapeOf(n), color: /^#[0-9a-fA-F]{6}$/.test(n.p.Color || '') ? n.p.Color : '#ffffff',
+        pos: [Math.round((P[0] - piv[0]) * 100) / 100, Math.round((P[1] - piv[1]) * 100) / 100, Math.round((P[2] - piv[2]) * 100) / 100],
+        rot: [Math.round(R[0]), Math.round(R[1]), Math.round(R[2])],
+        size: S.map(v => Math.min(6, Math.max(0.05, Math.round(v * 100) / 100))) });
+    });
+    if (!parts.length) { q('#iv-msg').textContent = 'Add at least one part (Block / Ball / Cylinder / Wedge) first.'; return; }
+    q('#iv-go').disabled = true; q('#iv-msg').style.color = '#aaa'; q('#iv-msg').textContent = 'Publishing\u2026';
+    try {
+      const res = await fetch('api.php?action=avatar_item_save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ item: { name, cat, joint, parts } }) });
+      const j = await res.json(); if (j.error) throw new Error(j.error);
+      map.name = name; updateGname();
+      const url = new URL('marketplace.php', location.href).href;
+      q('.dlg').innerHTML = `<h2>` + EMOJI_PARTY + ` Item published!</h2><p>"${esc(j.item.name)}" (${esc(j.item.cat)}, ${AVI_JOINT_NAMES[j.item.joint] || j.item.joint}, ${j.item.parts.length} part${j.item.parts.length === 1 ? '' : 's'}) is now free in the Marketplace.</p><div class="acts"><button class="b" id="iv-keep">Keep editing</button><a class="b g" style="display:inline-flex;align-items:center;text-decoration:none;color:#fff" href="${esc(url)}" target="_blank">Open Marketplace</a></div>`;
+      q('#iv-keep').onclick = m.close;
+    } catch (e) {
+      q('#iv-go').disabled = false; q('#iv-msg').style.color = '#ff8a8a'; q('#iv-msg').textContent = e.message;
+    }
+  };
+}
+$('#b-pub').onclick = () => map.itemStudio ? itemPublishDialog() : publishDialog(false);
 
 function openSettings(tab) {
   const S = map.settings, ages = [['all', 'All ages', 'Suitable for everyone.'], ['9', '9+', 'May contain mild fantasy violence or crude humor.'], ['13', '13+', 'May contain moderate violence, light realistic blood and strong language.'], ['17', '17+', 'May contain frequent realistic violence, intense blood and mature themes.']];
@@ -1123,30 +1180,8 @@ const TEMPLATES = [
       add('Part', 'Island Grass', [0, 0.5, 0], [44, 1, 44], '#58a64b', { Material: 'Grass' }); add('Part', 'Island Rock', [0, -4, 0], [34, 8, 34], '#7b6a5a', { Material: 'Slate' }); add('Part', 'Island Tip', [0, -12, 0], [14, 8, 14], '#6a5a4b', { Material: 'Slate' });
       [[-12, -10], [14, -12], [-14, 12], [12, 14]].forEach(([x, z]) => tree(add, x, z, 1, 1)); [[60, 6, 4], [-58, 14, -8], [20, 28, 60]].forEach(([x, y, z], i) => add('Part', 'Small Island ' + (i + 1), [x, y, z], [14, 2, 14], '#58a64b', { Material: 'Grass' })); } },
   { id: 'empty', name: 'Empty', icon: '🌌', bg: 'linear-gradient(180deg,#0f1220,#1d2140)', desc: 'Nothing but a spawn in the dark. Build everything yourself.', build(m) { m.sky = '#161a2e'; m.baseplate = { enabled: false, size: 512, color: '#4f9a43' }; spawnAt(m, 1, [0, 0.5, 0]); } },
-  { id: 'clothing', name: 'Clothing / Items', icon: '👕', bg: 'linear-gradient(135deg,#335fff,#9b6bff)', desc: 'Item Studio: build hats, hair, glasses, t-shirts and accessories from parts on a rig, then publish them for all players.', build(m) { } },
+  { id: 'clothing', name: 'Clothing / Items', icon: '👕', bg: 'linear-gradient(135deg,#335fff,#9b6bff)', desc: 'Item Studio: a rig is placed in the workspace. Build with the normal tools (Block, Ball, Cylinder, Wedge, Object), move parts onto the rig, then Publish to save the item for all players.', build(m) { m.itemStudio = true; m.sky = '#87ceeb'; m.baseplate = { enabled: true, size: 512, color: '#4f9a43' }; } },
 ];
-let itemMode = null;
-async function enterItemStudio() {
-  if (!USER || +USER.id !== 1000000001) { toast('Only the item creator can open the Item Studio.'); return; }
-  if (itemMode) { toast('Item Studio is already open (F6).'); return; }
-  try {
-    const [CH, RG, IS] = await Promise.all([import('./character.js' + Q), import('./rig.js' + Q), import('./ingamestudio.js' + Q)]);
-    const C = window.STUDIO_CFG || {};
-    const chars = CH.createCharacters(scene, { character: Object.assign({ nameTag: false }, C.character || {}), animation: C.animation || {} }, RG.RIG);
-    const avatar = chars.makeAvatar(1, '');
-    scene.add(avatar);
-    itemMode = { avatar };
-    cam.pos = [4, 7, 13]; cam.yaw = Math.PI * 0.85; cam.pitch = -0.12;
-    hideHome();
-    IS.createIngameStudio({ avatar, accId: +USER.id, camera, scene, renderer });
-  } catch (e) { toast('Could not open Item Studio: ' + e.message, 4000); }
-}
-function exitItemStudio() {
-  if (!itemMode) return;
-  import('./ingamestudio.js' + Q).then(IS => { if (IS.destroyIngameStudio) IS.destroyIngameStudio(); }).catch(() => { });
-  scene.remove(itemMode.avatar);
-  itemMode = null;
-}
 const homeEl = $('#home');
 function showHome(tab) {
   homeEl.hidden = false; $('#h-user').textContent = USER ? '👤 ' + USER.username : 'Not logged in';
@@ -1165,13 +1200,12 @@ function renderTemplates() {
 }
 function newFromTemplate(id) {
   const t = TEMPLATES.find(x => x.id === id); if (!t) return;
-  if (id === 'clothing') { enterItemStudio(); return; }
-  exitItemStudio();
   if (!gameId && countNodes(map) > 1 && !confirm('Your current game is not published yet. Replace it with a new one?')) return;
   const m = newMap(); t.build(m); m.name = ''; m.settings.genre = id === 'obby' ? 'Obby' : 'All';
   loadMap(m, null); saveDraft(); try { window.history.replaceState(null, '', 'studio.php'); } catch (e) { }
-  hideHome(); cam.pos = [0, 22, 34]; cam.yaw = Math.PI; cam.pitch = -0.5; focusSel(); updateGname();
-  publishDialog(true);               // ett nytt spel måste publiceras en gång
+  hideHome(); cam.pos = id === 'clothing' ? [7, 8, 15] : [0, 22, 34]; cam.yaw = Math.PI; cam.pitch = -0.5; focusSel(); updateGname();
+  if (id === 'clothing') toast('Item Studio: add parts (Block, Ball, Cylinder, Wedge, Object), place them on the rig, then press Publish to save the item.', 8000);
+  else publishDialog(true);               // ett nytt spel måste publiceras en gång
 }
 async function renderMine() {
   const g = $('#mgrid'); g.innerHTML = '<div class="msg" style="grid-column:1/-1">Loading…</div>';
