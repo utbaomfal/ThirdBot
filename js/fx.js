@@ -1,0 +1,158 @@
+// Effekter: ParticleEmitter, Fire, Smoke, Sparkles, Explosion, Beam, Trail, Highlight, PointLight, SpotLight, SurfaceLight.
+// Används av både spelet och editorn: createFx(scene, entries, meshOf, findPart) -> { update(dt), dispose() }
+const THREE = window.THREE;
+const FACE_DIR = { Top: [0, 1, 0], Bottom: [0, -1, 0], Front: [0, 0, -1], Back: [0, 0, 1], Left: [-1, 0, 0], Right: [1, 0, 0] };
+const MAX_PARTICLES = 2500, MAX_LIGHTS = 12;
+const rnd = (a, b) => a + Math.random() * (b - a);
+let particleCount = 0, tex = null;
+function softTexture() {
+  if (tex) return tex;
+  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+  const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64); tex = new THREE.CanvasTexture(c); return tex;
+}
+function cone(d, spread) {            // slumpad riktning inom en kon runt d (enhetsvektor)
+  const a = Math.random() * Math.PI * 2, ang = Math.acos(1 - Math.random() * (1 - Math.cos(spread)));
+  const cr = (p, q) => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
+  let u = cr(d, Math.abs(d[1]) < 0.99 ? [0, 1, 0] : [1, 0, 0]); const l = Math.hypot(...u); u = u.map(x => x / l);
+  const v = cr(d, u), s = Math.sin(ang), c = Math.cos(ang), ca = Math.cos(a), sa = Math.sin(a);
+  return [0, 1, 2].map(i => d[i] * c + (u[i] * ca + v[i] * sa) * s);
+}
+
+class Emitter {
+  constructor(scene, cfg) {
+    this.scene = scene; this.cfg = cfg; this.parts = []; this.acc = 0;
+    this.c0 = new THREE.Color(cfg.c0); this.c1 = new THREE.Color(cfg.c1); this.tmp = new THREE.Color();
+  }
+  spawn(center, ext) {
+    if (particleCount >= MAX_PARTICLES) return;
+    const k = this.cfg, mat = new THREE.SpriteMaterial({ map: softTexture(), transparent: true, depthWrite: false, blending: k.additive ? THREE.AdditiveBlending : THREE.NormalBlending });
+    const sp = new THREE.Sprite(mat); sp.renderOrder = 5;
+    const o = k.origin === 'top' ? [center[0] + rnd(-ext[0], ext[0]) * 0.6, center[1] + ext[1], center[2] + rnd(-ext[2], ext[2]) * 0.6]
+      : k.origin === 'point' ? [...center] : [center[0] + rnd(-ext[0], ext[0]) * 0.9, center[1] + rnd(-ext[1], ext[1]) * 0.9, center[2] + rnd(-ext[2], ext[2]) * 0.9];
+    sp.position.set(...o);
+    const d = cone(k.dir, k.spread), sv = rnd(k.speed[0], k.speed[1]);
+    this.scene.add(sp); particleCount++;
+    this.parts.push({ sp, v: d.map(x => x * sv), age: 0, life: rnd(k.life[0], k.life[1]) });
+  }
+  step(dt, center, ext, emit) {
+    const k = this.cfg;
+    if (emit) { this.acc += k.rate * dt; while (this.acc >= 1) { this.acc -= 1; this.spawn(center, ext); } }
+    for (let i = this.parts.length - 1; i >= 0; i--) {
+      const q = this.parts[i]; q.age += dt;
+      if (q.age >= q.life) { this.scene.remove(q.sp); q.sp.material.dispose(); particleCount--; this.parts.splice(i, 1); continue; }
+      const t = q.age / q.life;
+      for (let j = 0; j < 3; j++) q.v[j] += k.accel[j] * dt;
+      q.sp.position.x += q.v[0] * dt; q.sp.position.y += q.v[1] * dt; q.sp.position.z += q.v[2] * dt;
+      const s = Math.max(0.001, k.size[0] + (k.size[1] - k.size[0]) * t); q.sp.scale.set(s, s, 1);
+      q.sp.material.color.copy(this.tmp.copy(this.c0).lerp(this.c1, t)); q.sp.material.opacity = Math.max(0, k.alpha[0] + (k.alpha[1] - k.alpha[0]) * t);
+    }
+  }
+  dispose() { for (const q of this.parts) { this.scene.remove(q.sp); q.sp.material.dispose(); particleCount--; } this.parts = []; }
+}
+
+export function createFx(scene, entries, meshOf, findPart) {
+  const runners = [], disposers = [];
+  let lights = 0;
+  const live = part => {          // delens mittpunkt + halva storlek (följer delen om den faller)
+    const m = meshOf && meshOf.get(part);
+    return { c: m ? [m.position.x, m.position.y, m.position.z] : [part.x, part.y, part.z], e: [part.sx / 2, part.sy / 2, part.sz / 2] };
+  };
+  const anchorOf = (e) => e.part ? () => live(e.part) : () => ({ c: [...(e.inst.p.Position || [0, 5, 0])], e: [0.2, 0.2, 0.2] });
+
+  for (const e of entries) {
+    const n = e.inst, p = n.p, get = anchorOf(e);
+    if (!e.part && n.cls !== 'Explosion') continue;        // effekter kräver en del som förälder
+    switch (n.cls) {
+      case 'ParticleEmitter': {
+        const em = new Emitter(scene, { rate: p.Rate, life: p.Lifetime, speed: p.Speed, spread: p.SpreadAngle * Math.PI / 180, dir: FACE_DIR[p.EmitDirection], accel: p.Acceleration, size: p.Size, c0: p.Color, c1: p.ColorEnd, alpha: [1 - p.Transparency[0], 1 - p.Transparency[1]], additive: p.LightEmission, origin: 'volume' });
+        runners.push(dt => { const a = get(); em.step(dt, a.c, a.e, p.Enabled); }); disposers.push(() => em.dispose()); break;
+      }
+      case 'Fire': {
+        const em = new Emitter(scene, { rate: 14 + p.Size * 4, life: [0.5, 1.1], speed: [p.Heat * 0.25, p.Heat * 0.5], spread: 0.3, dir: [0, 1, 0], accel: [0, 2, 0], size: [p.Size * 0.28, 0.05], c0: p.Color, c1: p.SecondaryColor, alpha: [0.95, 0], additive: true, origin: 'top' });
+        runners.push(dt => { const a = get(); em.step(dt, a.c, a.e, p.Enabled); }); disposers.push(() => em.dispose()); break;
+      }
+      case 'Smoke': {
+        const em = new Emitter(scene, { rate: 6, life: [2, 3.5], speed: [p.RiseVelocity * 0.5, p.RiseVelocity], spread: 0.25, dir: [0, 1, 0], accel: [0, 0.3, 0], size: [p.Size * 0.5, p.Size * 2.2], c0: p.Color, c1: p.Color, alpha: [p.Opacity, 0], additive: false, origin: 'top' });
+        runners.push(dt => { const a = get(); em.step(dt, a.c, a.e, p.Enabled); }); disposers.push(() => em.dispose()); break;
+      }
+      case 'Sparkles': {
+        const em = new Emitter(scene, { rate: 14, life: [0.6, 1.3], speed: [0, 1.2], spread: Math.PI, dir: [0, 1, 0], accel: [0, 0.5, 0], size: [0.45, 0], c0: p.SparkleColor, c1: p.SparkleColor, alpha: [1, 0], additive: true, origin: 'volume' });
+        runners.push(dt => { const a = get(); em.step(dt, a.c, [a.e[0] + 0.6, a.e[1] + 0.6, a.e[2] + 0.6], p.Enabled); }); disposers.push(() => em.dispose()); break;
+      }
+      case 'Explosion': {
+        const R = p.BlastRadius, em = new Emitter(scene, { rate: 0, life: [0.45, 1.0], speed: [R * 1.2, R * 3.2], spread: Math.PI, dir: [0, 1, 0], accel: [0, -2, 0], size: [Math.max(0.5, R * 0.45), 0.1], c0: p.ExplosionColor, c1: '#3a1500', alpha: [1, 0], additive: true, origin: 'point' });
+        const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshBasicMaterial({ color: new THREE.Color(p.ExplosionColor), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+        ball.visible = false; scene.add(ball);
+        let t = -1, timer = 0.3, center = [0, 0, 0];
+        runners.push(dt => {
+          timer -= dt;
+          if (timer <= 0 && t < 0 && p.Visible) {
+            const a = get(); center = a.c; t = 0;
+            for (let i = 0; i < 40 + R * 12; i++) em.spawn(center, [0, 0, 0]);
+            timer = p.Repeat > 0 ? p.Repeat : 1e9;
+          }
+          if (t >= 0) { t += dt; const k = Math.min(1, t / 0.4); ball.visible = k < 1; ball.position.set(...center); ball.scale.setScalar(Math.max(0.01, R * (0.2 + 0.8 * Math.sqrt(k)))); ball.material.opacity = 0.55 * (1 - k); if (k >= 1) t = -1; }
+          em.step(dt, center, [0, 0, 0], false);
+        });
+        disposers.push(() => { em.dispose(); scene.remove(ball); ball.material.dispose(); ball.geometry.dispose(); }); break;
+      }
+      case 'Beam': {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(p.Color), transparent: true, opacity: 1 - p.Transparency, depthWrite: false, blending: p.LightEmission ? THREE.AdditiveBlending : THREE.NormalBlending }));
+        scene.add(m);
+        runners.push(() => {
+          const other = findPart && p.Attachment1 ? findPart(p.Attachment1) : null;
+          if (!p.Enabled || !other) { m.visible = false; return; }
+          const a = get().c, b = live(other).c, d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L = Math.hypot(...d);
+          if (L < 0.01) { m.visible = false; return; }
+          m.visible = true; m.position.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); m.lookAt(b[0], b[1], b[2]); m.scale.set(p.Width, p.Width, L);
+        });
+        disposers.push(() => { scene.remove(m); m.material.dispose(); m.geometry.dispose(); }); break;
+      }
+      case 'Trail': {
+        const N = 120, geo = new THREE.BufferGeometry(), pos = new Float32Array(N * 3), colr = new Float32Array(N * 3);
+        geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(colr, 3)); geo.setDrawRange(0, 0);
+        const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); line.frustumCulled = false; scene.add(line);
+        const pts = [], c0 = new THREE.Color(p.Color), c1 = new THREE.Color(p.ColorEnd), tmp = new THREE.Color(); let acc = 0;
+        runners.push(dt => {
+          acc += dt;
+          if (acc > 0.03) { acc = 0; if (p.Enabled) pts.push({ c: [...get().c], age: 0 }); }
+          for (const q of pts) q.age += dt;
+          while (pts.length && (pts[0].age > p.Lifetime || pts.length > N)) pts.shift();
+          pts.forEach((q, i) => { pos[i * 3] = q.c[0]; pos[i * 3 + 1] = q.c[1]; pos[i * 3 + 2] = q.c[2]; const f = 1 - q.age / p.Lifetime; tmp.copy(c1).lerp(c0, f).multiplyScalar(f); colr[i * 3] = tmp.r; colr[i * 3 + 1] = tmp.g; colr[i * 3 + 2] = tmp.b; });
+          geo.setDrawRange(0, pts.length); geo.attributes.position.needsUpdate = true; geo.attributes.color.needsUpdate = true;
+        });
+        disposers.push(() => { scene.remove(line); line.material.dispose(); geo.dispose(); }); break;
+      }
+      case 'Highlight': {
+        const src = meshOf && meshOf.get(e.part); if (!src) break;
+        const fill = new THREE.Mesh(src.geometry, new THREE.MeshBasicMaterial({ color: new THREE.Color(p.FillColor), transparent: true, opacity: 1 - p.FillTransparency, depthWrite: false }));
+        const edge = new THREE.Mesh(src.geometry, new THREE.MeshBasicMaterial({ color: new THREE.Color(p.OutlineColor), transparent: true, opacity: 1 - p.OutlineTransparency, side: THREE.BackSide, depthWrite: false }));
+        scene.add(fill, edge);
+        runners.push(() => {
+          fill.visible = edge.visible = p.Enabled;
+          for (const m of [fill, edge]) { m.position.copy(src.position); m.rotation.copy(src.rotation); }
+          fill.scale.set(src.scale.x * 1.004, src.scale.y * 1.004, src.scale.z * 1.004); edge.scale.set(src.scale.x + 0.22, src.scale.y + 0.22, src.scale.z + 0.22);
+        });
+        disposers.push(() => { scene.remove(fill, edge); fill.material.dispose(); edge.material.dispose(); }); break;
+      }
+      case 'PointLight': case 'SpotLight': case 'SurfaceLight': {
+        if (lights >= MAX_LIGHTS) break; lights++;
+        const spot = n.cls !== 'PointLight', dir = FACE_DIR[p.Face || 'Front'] || FACE_DIR.Front;
+        const L = spot ? new THREE.SpotLight(new THREE.Color(p.Color), p.Brightness, p.Range, p.Angle * Math.PI / 360, 0.35, 1) : new THREE.PointLight(new THREE.Color(p.Color), p.Brightness, p.Range, 1);
+        scene.add(L); if (spot) scene.add(L.target);
+        runners.push(() => {
+          const a = get(), off = n.cls === 'SurfaceLight' ? [dir[0] * a.e[0], dir[1] * a.e[1], dir[2] * a.e[2]] : [0, 0, 0];
+          L.visible = p.Enabled; L.position.set(a.c[0] + off[0], a.c[1] + off[1], a.c[2] + off[2]);
+          if (spot) L.target.position.set(a.c[0] + off[0] + dir[0] * 5, a.c[1] + off[1] + dir[1] * 5, a.c[2] + off[2] + dir[2] * 5);
+        });
+        disposers.push(() => { scene.remove(L); if (spot) scene.remove(L.target); L.dispose && L.dispose(); }); break;
+      }
+    }
+  }
+  return {
+    update(dt) { dt = Math.min(dt, 0.1); for (const r of runners) r(dt); },
+    dispose() { for (const d of disposers) d(); runners.length = 0; disposers.length = 0; },
+    lightCount: lights,
+  };
+}
