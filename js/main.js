@@ -163,7 +163,7 @@ const net = createNetwork(CFG, characters, identity, reason => {
   n.textContent = reason === 'full' ? 'This experience is full. Try again later.' : 'Multiplayer kunde inte ansluta. Kontrollera Apinator-inställningarna.';
   Object.assign(n.style, { position: 'fixed', top: '12px', left: '50%', transform: 'translateX(-50%)', background: '#7f1d1d', color: '#fff', padding: '10px 14px', borderRadius: '8px', font: '14px sans-serif', zIndex: 10 });
   document.body.appendChild(n);
-}, (name, text, av, uid) => { if (uid && blockedIds.has(uid)) return; chat.addMessage(name, text, av); });
+}, (name, text, av, uid) => { if (uid && blockedIds.has(uid)) return; chat.addMessage(name, text, av); }, { applyEquipped });
 const blockedIds = new Set();      // användare jag blockat: deras chatt visas inte
 
 const _camDir = new THREE.Vector3();

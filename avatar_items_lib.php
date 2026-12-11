@@ -15,6 +15,7 @@ const AVI_SHAPES = ['box', 'cylinder', 'ball', 'wedge'];
 const AVI_JOINTS = ['head', 'torso', 'armL', 'armR', 'legL', 'legR'];
 const AVI_MAX_ITEMS = 500;
 const AVI_MAX_EQUIPPED = 12;
+const AVI_MAX_PARTS = 24;                   // max antal parts per artikel (Roblox: en Handle, här tillåts fler)
 
 function avi_dirs() {
     if (!is_dir(AVI_DIR)) @mkdir(AVI_DIR, 0755, true);
@@ -57,26 +58,44 @@ function avi_vec3($v, $lo, $hi, $d) {
     }
     return $o;
 }
-// Sanerar en artikel från webbläsaren. Returnerar fältlistan (utan id) eller null.
+// Sanerar en part (form + färg + transform). Position/rotation är lokalt i den valda ledens system.
+function avi_clean_part($p) {
+    if (!is_array($p)) return null;
+    $shape = in_array($p['shape'] ?? '', AVI_SHAPES, true) ? $p['shape'] : 'box';
+    $color = (is_string($p['color'] ?? '') && preg_match('/^#[0-9a-fA-F]{6}$/', $p['color'])) ? strtolower($p['color']) : '#ffffff';
+    return [
+        'shape' => $shape, 'color' => $color,
+        'pos'  => avi_vec3($p['pos'] ?? null, -4, 4, [0, 0, 0]),
+        'rot'  => avi_vec3($p['rot'] ?? null, -180, 180, [0, 0, 0]),
+        'size' => avi_vec3($p['size'] ?? null, 0.05, 6, [1, 1, 1]),
+    ];
+}
+// Sanerar en artikel från webbläsaren. En artikel = en eller flera parts (som ett Roblox-accessory av Model+Parts).
+// Gamla enpartsartiklar (shape/color/pos/rot/size på toppnivå) konverteras automatiskt.
 function avi_clean($in) {
     if (!is_array($in)) return null;
     $name = isset($in['name']) && is_string($in['name']) ? trim(preg_replace('/[\x00-\x1f<>]/u', '', $in['name'])) : '';
     $name = mb_substr($name, 0, 40);
     if ($name === '') return null;
     $cat = in_array($in['cat'] ?? '', AVI_CATS, true) ? $in['cat'] : 'accessory';
-    $shape = in_array($in['shape'] ?? '', AVI_SHAPES, true) ? $in['shape'] : 'box';
-    $color = (is_string($in['color'] ?? '') && preg_match('/^#[0-9a-fA-F]{6}$/', $in['color'])) ? strtolower($in['color']) : '#ffffff';
     $joint = in_array($in['joint'] ?? '', AVI_JOINTS, true) ? $in['joint'] : 'torso';
+    $parts = [];
+    if (isset($in['parts']) && is_array($in['parts'])) {
+        foreach (array_slice($in['parts'], 0, AVI_MAX_PARTS) as $pp) { $c = avi_clean_part($pp); if ($c) $parts[] = $c; }
+    }
+    if (!$parts) { $c = avi_clean_part($in); if (!$c) return null; $parts[] = $c; }   // bakåtkompatibilitet
+    $first = $parts[0];
     return [
-        'name' => $name, 'cat' => $cat, 'shape' => $shape, 'color' => $color, 'joint' => $joint,
-        'pos'  => avi_vec3($in['pos'] ?? null, -4, 4, [0, 0, 0]),
-        'rot'  => avi_vec3($in['rot'] ?? null, -180, 180, [0, 0, 0]),
-        'size' => avi_vec3($in['size'] ?? null, 0.05, 6, [1, 1, 1]),
+        'name' => $name, 'cat' => $cat, 'joint' => $joint, 'parts' => $parts,
+        'shape' => $first['shape'], 'color' => $first['color'],            // toppnivå = första part (bakåtkompatibelt)
+        'pos' => $first['pos'], 'rot' => $first['rot'], 'size' => $first['size'],
     ];
 }
 function avi_public($it) {
-    return ['id' => (int)$it['id'], 'name' => $it['name'], 'cat' => $it['cat'], 'shape' => $it['shape'], 'color' => $it['color'],
-        'joint' => $it['joint'], 'pos' => $it['pos'], 'rot' => $it['rot'], 'size' => $it['size'], 'creator' => (int)$it['creator']];
+    return ['id' => (int)$it['id'], 'name' => $it['name'], 'cat' => $it['cat'],
+        'joint' => $it['joint'], 'parts' => $it['parts'] ?? [],
+        'shape' => $it['shape'], 'color' => $it['color'], 'pos' => $it['pos'], 'rot' => $it['rot'], 'size' => $it['size'],
+        'creator' => (int)$it['creator']];
 }
 // Giltiga, existerande artikel-id:n ur en lista från webbläsaren (t.ex. eq i nätpaketet / utrustningen).
 function avi_existing_ids($ids) {

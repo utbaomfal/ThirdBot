@@ -1,6 +1,8 @@
 <?php
-// Skaparsida för avatar-artiklar (t-shirts, hattar, hår, glasögon, accessoarer ...).
-// Bara skaparkontot (uid 1000000001) kommer in. Testrigg i 3D + publicering till katalogen.
+// Item Studio - Roblox Studio-like editor for avatar items (t-shirts, hats, hair, glasses, accessories ...).
+// Only the creator account (uid 1000000001) gets access. The item is built from several parts
+// (a small Roblox Model), previewed live on a test rig, then published to the catalog so every
+// player can equip it and all clients render it identically.
 require __DIR__ . '/site_ui.php';
 require_once __DIR__ . '/avatar_items_lib.php';
 $cfg = require __DIR__ . '/config.php';
@@ -12,72 +14,106 @@ if (!avi_is_creator($me)) {
 }
 $ver = max(array_map('filemtime', glob(__DIR__ . '/js/*.js')));
 $three = '<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>';
+$orbit = '<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>';
 site_head('Creator', $me, '<style>
-.cr{display:grid;grid-template-columns:460px 1fr;gap:20px;align-items:start}
-.stage{position:relative;height:560px;border-radius:12px;background:radial-gradient(circle at 50% 35%,#4a4d52,#2b2d30 70%);overflow:hidden;touch-action:none;cursor:grab}
-.stage .hint{position:absolute;left:10px;bottom:8px;color:#bdbebe;font-size:11px}
-.panel{display:flex;flex-direction:column;gap:14px}
-.frow{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
-.frow label{font-size:12px;color:var(--sub);font-weight:700;min-width:70px}
-.frow input[type=text],.frow select{height:32px;border-radius:6px;border:1px solid var(--line);background:#232527;color:#fff;padding:0 8px;font:600 13px Montserrat,Arial,sans-serif}
-.frow input[type=color]{width:44px;height:32px;border:1px solid var(--line);border-radius:6px;background:#232527;padding:2px;cursor:pointer}
-.sl{display:grid;grid-template-columns:110px 1fr 64px;gap:8px;align-items:center;font-size:12px;color:var(--sub)}
-.sl b{color:#fff;font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
-.sl input[type=range]{width:100%;accent-color:#335fff}
-.grp{background:var(--card);border-radius:10px;padding:14px}
-.grp h3{margin:0 0 10px;font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--sub)}
-.items{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
+.stb{display:flex;gap:10px;flex-wrap:wrap;align-items:center;background:var(--card);border-radius:10px;padding:10px 14px;margin-top:14px}
+.stb label{font-size:12px;color:var(--sub);font-weight:700;display:flex;gap:6px;align-items:center}
+.stb input[type=text]{height:32px;border-radius:6px;border:1px solid var(--line);background:#232527;color:#fff;padding:0 8px;font:600 13px Montserrat,Arial,sans-serif;width:200px}
+.stb select{height:32px;border-radius:6px;border:1px solid var(--line);background:#232527;color:#fff;padding:0 8px;font:600 13px Montserrat,Arial,sans-serif}
+.cols{display:grid;grid-template-columns:215px 1fr 255px;gap:14px;align-items:stretch;margin-top:14px}
+.stage{position:relative;min-height:620px;border-radius:12px;background:radial-gradient(circle at 50% 35%,#4a4d52,#2b2d30 70%);overflow:hidden;touch-action:none}
+.stage .hint{position:absolute;left:10px;bottom:8px;color:#bdbebe;font-size:11px;pointer-events:none}
+.stage .jt{position:absolute;left:10px;top:8px;color:#9fd0ff;font-size:11px;font-weight:700;pointer-events:none}
+.exp,.props{background:var(--card);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px;min-height:200px}
+.exp h3,.props h3{margin:0;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--sub);display:flex;align-items:center;gap:8px}
+#parts{display:flex;flex-direction:column;gap:2px;overflow-y:auto;max-height:330px}
+.pr{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;cursor:pointer;font-size:12px;color:#fff;font-weight:600}
+.pr:hover{background:#2e3134}
+.pr.on{background:#335fff}
+.pr em{margin-left:auto;color:#bdbebe;font-style:normal;font-size:11px;font-weight:400}
+.pr.on em{color:#dfe4ff}
+.dot{width:10px;height:10px;border-radius:3px;display:inline-block;flex:none}
+.addrow{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:8px;border-top:1px solid var(--line)}
+.frow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.frow label{font-size:12px;color:var(--sub);font-weight:700}
+.frow select{height:30px;border-radius:6px;border:1px solid var(--line);background:#232527;color:#fff;padding:0 8px;font:600 13px Montserrat,Arial,sans-serif}
+.frow input[type=color]{width:44px;height:30px;border:1px solid var(--line);border-radius:6px;background:#232527;padding:2px;cursor:pointer}
+.pl{font-size:11px;color:var(--sub);font-weight:700;text-transform:uppercase;letter-spacing:.05em;margin-top:4px}
+.prow{display:grid;grid-template-columns:14px 1fr 1fr 1fr;gap:6px;align-items:center;font-size:11px;color:var(--sub);font-weight:700}
+.prow input{width:100%;height:27px;border:1px solid var(--line);border-radius:5px;background:#232527;color:#fff;padding:0 6px;font-size:12px;font-variant-numeric:tabular-nums}
+.items{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
 .it{background:var(--card);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:6px}
 .it .sw{width:100%;height:8px;border-radius:4px}
 .it b{font-size:13px}.it span{font-size:11px;color:var(--sub)}
 .it .ops{display:flex;gap:6px;margin-top:4px}
 #msg{min-height:18px;font-size:12px;font-weight:700}
-@media(max-width:900px){.cr{grid-template-columns:1fr}.stage{height:420px}}
-</style>' . $three);
+@media(max-width:1000px){.cols{grid-template-columns:1fr}.stage{min-height:420px}}
+</style>' . $three . $orbit);
 ?>
 <div class="wrap">
-  <h1>Creator <span class="pill">Item studio</span></h1>
-  <p class="sub">Skapa t-shirts, hattar, hår, glasögon och accessoarer på testriggen, publicera dem till katalogen – alla spelare kan sedan utrusta dem och alla klienter renderar dem identiskt.</p>
-  <div class="cr" style="margin-top:14px">
-    <div class="stage" id="stage"><div class="hint">Dra för att snurra riggen</div></div>
-    <div class="panel">
-      <div class="grp">
-        <h3>Artikel</h3>
-        <div class="frow" style="margin-bottom:10px"><label>Name</label><input type="text" id="name" maxlength="40" placeholder="Item name" style="flex:1"></div>
-        <div class="frow" style="margin-bottom:10px"><label>Category</label><select id="cat"></select><label style="min-width:44px">Shape</label><select id="shape"></select><label style="min-width:40px">Color</label><input type="color" id="color" value="#ffffff"></div>
-        <div class="frow"><label>Attach to</label><select id="joint"></select></div>
-      </div>
-      <div class="grp">
-        <h3>Position / Rotation / Storlek (på riggen)</h3>
-        <div id="sliders"></div>
-      </div>
-      <div class="frow">
-        <button class="btn gr" id="new">New</button>
-        <button class="btn g" id="pub">Publish</button>
-        <span id="msg"></span>
-      </div>
-      <div class="grp">
-        <h3>Publicerade artiklar <span class="pill" id="cnt">0</span></h3>
-        <div class="items" id="items"></div>
+  <h1>Item Studio <span class="pill">Creator</span></h1>
+  <p class="sub">Build items from parts like in Roblox Studio: add parts in the Explorer, edit them in Properties, click them in the viewport. Publish and every player can wear the item.</p>
+  <div class="stb">
+    <label>Name <input type="text" id="name" maxlength="40" placeholder="Item name"></label>
+    <label>Category <select id="cat"></select></label>
+    <label>Attach to <select id="joint"></select></label>
+    <button class="btn gr sm" id="new">New</button>
+    <button class="btn gr sm" id="dup">Duplicate part</button>
+    <button class="btn gr sm" id="del">Delete part</button>
+    <button class="btn g" id="pub">Publish</button>
+    <span id="msg"></span>
+  </div>
+  <div class="cols">
+    <div class="exp">
+      <h3>Explorer <span class="pill" id="pcount">0</span></h3>
+      <div id="parts"></div>
+      <div class="addrow">
+        <button class="btn gr sm" data-add="box">+ Box</button>
+        <button class="btn gr sm" data-add="cylinder">+ Cylinder</button>
+        <button class="btn gr sm" data-add="ball">+ Ball</button>
+        <button class="btn gr sm" data-add="wedge">+ Wedge</button>
       </div>
     </div>
+    <div class="stage" id="stage">
+      <div class="jt" id="jointtag"></div>
+      <div class="hint">Click a part to select &middot; drag to orbit &middot; scroll to zoom</div>
+    </div>
+    <div class="props">
+      <h3>Properties <span class="pill" id="selname">Part1</span></h3>
+      <div class="frow"><label>Shape</label><select id="pshape"></select><input type="color" id="pcolor" value="#ffffff"></div>
+      <span class="pl">Position</span>
+      <div class="prow"><span></span><span>X</span><span>Y</span><span>Z</span></div>
+      <div class="prow"><span></span><input id="px" type="number" step="0.05"><input id="py" type="number" step="0.05"><input id="pz" type="number" step="0.05"></div>
+      <span class="pl">Rotation</span>
+      <div class="prow"><span></span><input id="rx" type="number" step="1"><input id="ry" type="number" step="1"><input id="rz" type="number" step="1"></div>
+      <span class="pl">Size</span>
+      <div class="prow"><span></span><input id="sx" type="number" step="0.05"><input id="sy" type="number" step="0.05"><input id="sz" type="number" step="0.05"></div>
+    </div>
+  </div>
+  <div class="grp" style="margin-top:14px">
+    <h3>Published items <span class="pill" id="cnt">0</span></h3>
+    <div class="items" id="items"></div>
   </div>
 </div>
 <script type="module">
 const CFG = <?= json_encode(['character' => $cfg['character'], 'animation' => $cfg['animation']]) ?>;
 const $ = i => document.getElementById(i);
 const THREE = window.THREE;
-const { CATS, SHAPES, JOINTS, catLabel, itemMesh, attachDefs, loadCatalog, defsFor, withCatalog } = await import('./js/avataritems.js?v=<?= $ver ?>');
+const { SHAPES, JOINTS, catLabel, itemMesh, disposeItem, loadCatalog, withCatalog } = await import('./js/avataritems.js?v=<?= $ver ?>');
 const { createCharacters } = await import('./js/character.js?v=<?= $ver ?>');
 const { RIG } = await import('./js/rig.js?v=<?= $ver ?>');
 
-for (const [sel, arr] of [[$('cat'), CATS], [$('shape'), SHAPES], [$('joint'), JOINTS]]) arr.forEach(v => sel.add(new Option(sel === $('joint') ? v : catLabel(v), v)));
+for (const v of ['tshirt', 'shirt', 'pants', 'hat', 'hair', 'glasses', 'accessory']) $('cat').add(new Option(catLabel(v), v));
 $('cat').value = 'hat';
+for (const v of JOINTS) $('joint').add(new Option(v, v));
+$('joint').value = 'head';
+for (const v of SHAPES) $('pshape').add(new Option(v, v));
 
-// ---------- 3D: testrigg ----------
-const stage = $('stage'), W = stage.clientWidth || 460, H = stage.clientHeight || 560;
+// ---------- 3D viewport: test rig + camera controls ----------
+const stage = $('stage'), W = stage.clientWidth || 640, H = stage.clientHeight || 620;
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); renderer.setSize(W, H);
+stage.prepend(renderer.domElement);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(30, W / H, 0.1, 200);
 scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f99, 0.95));
@@ -86,71 +122,162 @@ const disc = new THREE.Mesh(new THREE.CylinderGeometry(7, 7, 0.3, 40), new THREE
 disc.position.y = -0.15; scene.add(disc);
 const chars = createCharacters(scene, { character: { ...CFG.character, nameTag: false }, animation: CFG.animation }, RIG);
 const rig = chars.makeAvatar(1, '');
+scene.add(rig);
 const bb = new THREE.Box3().setFromObject(rig), ctr = bb.getCenter(new THREE.Vector3());
-camera.position.set(ctr.x + 6, ctr.y + 2.5, ctr.z + 16); camera.lookAt(ctr.x, ctr.y - 1, ctr.z);
-let drag = false, lx = 0, ly = 0;
-stage.addEventListener('pointerdown', e => { drag = true; lx = e.clientX; ly = e.clientY; stage.setPointerCapture(e.pointerId); stage.style.cursor = 'grabbing'; });
-stage.addEventListener('pointermove', e => { if (!drag) return; rig.rotation.y += (e.clientX - lx) * 0.012; camera.position.y = Math.max(ctr.y - 6, Math.min(ctr.y + 8, camera.position.y + (e.clientY - ly) * 0.03)); lx = e.clientX; ly = e.clientY; });
-addEventListener('pointerup', () => { drag = false; stage.style.cursor = 'grab'; });
-(function loop() { requestAnimationFrame(loop); if (!document.hidden) renderer.render(scene, camera); })();
+const target = new THREE.Vector3(ctr.x, ctr.y - 1, ctr.z);
+camera.position.set(ctr.x + 6, ctr.y + 2.5, ctr.z + 16);
+let controls = null;
+if (THREE.OrbitControls) {
+  controls = new THREE.OrbitControls(camera, renderer.domElement);
+  controls.target.copy(target);
+  controls.enableDamping = true; controls.dampingFactor = 0.12;
+  controls.minDistance = 4; controls.maxDistance = 40;
+} else {
+  let drag = false, lx = 0, ly = 0;
+  let rad = camera.position.distanceTo(target);
+  let theta = Math.atan2(camera.position.x - target.x, camera.position.z - target.z);
+  let phi = Math.acos(Math.max(-1, Math.min(1, (camera.position.y - target.y) / rad)));
+  const apply = () => { camera.position.set(target.x + rad * Math.sin(phi) * Math.sin(theta), target.y + rad * Math.cos(phi), target.z + rad * Math.sin(phi) * Math.cos(theta)); camera.lookAt(target); };
+  stage.addEventListener('pointerdown', e => { drag = true; lx = e.clientX; ly = e.clientY; stage.setPointerCapture(e.pointerId); });
+  stage.addEventListener('pointermove', e => { if (!drag) return; theta -= (e.clientX - lx) * 0.006; phi = Math.max(0.15, Math.min(1.5, phi - (e.clientY - ly) * 0.006)); lx = e.clientX; ly = e.clientY; apply(); });
+  addEventListener('pointerup', () => { drag = false; });
+  stage.addEventListener('wheel', e => { e.preventDefault(); rad = Math.max(4, Math.min(40, rad + e.deltaY * 0.02)); apply(); }, { passive: false });
+  apply();
+}
+(function loop() {
+  requestAnimationFrame(loop);
+  if (document.hidden) return;
+  if (controls) controls.update();
+  const m = itemObj && itemObj.children[sel];
+  if (m) { selBox.setFromObject(m); selHl.visible = true; } else selHl.visible = false;
+  renderer.render(scene, camera);
+})();
 
-// ---------- redigeringsstate ----------
-let cur = { id: 0, name: '', cat: 'hat', shape: 'box', color: '#ffffff', joint: 'head', pos: [0, 6, 0], rot: [0, 0, 0], size: [1, 1, 1] };
-const R = [
-  ['pos.x', 'pos', 0, -4, 4, 0.05], ['pos.y', 'pos', 1, -4, 4, 0.05], ['pos.z', 'pos', 2, -4, 4, 0.05],
-  ['rot.x', 'rot', 0, -180, 180, 1], ['rot.y', 'rot', 1, -180, 180, 1], ['rot.z', 'rot', 2, -180, 180, 1],
-  ['size.x', 'size', 0, 0.05, 6, 0.05], ['size.y', 'size', 1, 0.05, 6, 0.05], ['size.z', 'size', 2, 0.05, 6, 0.05],
+// ---------- editor state ----------
+const DEF_POS = { head: [0, 5.6, 0], torso: [0, 3, 1.2], armL: [0, -1, 0], armR: [0, -1, 0], legL: [0, -1, 0], legR: [0, -1, 0] };
+const FIELDS = [
+  ['px', 'pos', 0, -4, 4], ['py', 'pos', 1, -4, 4], ['pz', 'pos', 2, -4, 4],
+  ['rx', 'rot', 0, -180, 180], ['ry', 'rot', 1, -180, 180], ['rz', 'rot', 2, -180, 180],
+  ['sx', 'size', 0, 0.05, 6], ['sy', 'size', 1, 0.05, 6], ['sz', 'size', 2, 0.05, 6],
 ];
-const sl = $('sliders');
-for (const [label, key, idx, lo, hi, step] of R) {
-  const row = document.createElement('div'); row.className = 'sl'; row.style.marginBottom = '6px';
-  row.innerHTML = `<label>${label}</label><input type="range" min="${lo}" max="${hi}" step="${step}" value="${cur[key][idx]}"><b>${cur[key][idx]}</b>`;
-  const rng = row.children[1], val = row.children[2];
-  rng.oninput = () => { cur[key][idx] = +rng.value; val.textContent = rng.value; preview(); };
-  sl.appendChild(row);
-}
-function syncSliders() {
-  [...sl.children].forEach((row, i) => { const [, key, idx] = R[i]; row.children[1].value = cur[key][idx]; row.children[2].textContent = cur[key][idx]; });
-}
-function readForm() {
-  cur.name = $('name').value.trim();
-  cur.cat = $('cat').value; cur.shape = $('shape').value; cur.color = $('color').value; cur.joint = $('joint').value;
-}
-function preview() { readForm(); attachDefs(rig, [{ ...cur, size: cur.size.slice(), pos: cur.pos.slice(), rot: cur.rot.slice() }]); }
-for (const id of ['cat', 'shape', 'joint']) $(id).onchange = preview;
-$('color').oninput = preview;
+let cur = null, sel = 0, itemObj = null;
+const P0 = () => cur.parts[sel];
+const newPart = (shape, joint) => ({ shape, color: '#ffffff', pos: (DEF_POS[joint || (cur && cur.joint) || 'head']).slice(), rot: [0, 0, 0], size: [1, 1, 1] });
 
-// ---------- publicera / lista ----------
-function msg(t, err) { const m = $('msg'); m.textContent = t; m.style.color = err ? '#e5636b' : '#4cc38a'; }
-$('new').onclick = () => {
-  cur = { id: 0, name: '', cat: $('cat').value, shape: $('shape').value, color: '#ffffff', joint: $('joint').value, pos: [0, 6, 0], rot: [0, 0, 0], size: [1, 1, 1] };
-  $('name').value = ''; syncSliders(); preview(); msg(''); $('pub').textContent = 'Publish';
+// selection highlight (world-space box around the selected part)
+const selBox = new THREE.Box3(new THREE.Vector3(), new THREE.Vector3(0.01, 0.01, 0.01));
+const selHl = new THREE.Box3Helper(selBox, 0xffd400); selHl.visible = false; scene.add(selHl);
+// attach-point marker: outline of the body part the item is attached to
+const anchorBox = new THREE.Box3(new THREE.Vector3(), new THREE.Vector3(0.01, 0.01, 0.01));
+const anchor = new THREE.Box3Helper(anchorBox, 0x39c2ff); scene.add(anchor);
+const bodyOf = j => j === 'torso' ? rig.children[0] : j === 'head' ? rig.children[1] : (rig.userData[j] ? rig.userData[j].children[0] : null);
+function updateAnchor() {
+  rig.updateMatrixWorld(true);
+  const m = bodyOf(cur.joint);
+  if (m) anchorBox.setFromObject(m);
+  $('jointtag').textContent = 'Attach: ' + cur.joint;
+}
+
+function refreshMeshes() {
+  if (itemObj) disposeItem(itemObj);
+  const host = rig.userData[cur.joint] || rig;
+  itemObj = new THREE.Group();
+  cur.parts.forEach((p, i) => { const m = itemMesh(p); m.userData.partIdx = i; itemObj.add(m); });
+  host.add(itemObj);
+}
+function renderExplorer() {
+  $('pcount').textContent = cur.parts.length + '/24';
+  $('parts').innerHTML = cur.parts.map((p, i) =>
+    `<div class="pr ${i === sel ? 'on' : ''}" data-i="${i}"><span class="dot" style="background:${p.color}"></span>Part${i + 1}<em>${p.shape}</em></div>`).join('');
+  $('parts').querySelectorAll('.pr').forEach(el => el.onclick = () => { sel = +el.dataset.i; renderExplorer(); renderProps(); });
+}
+function renderProps() {
+  const p = P0(); if (!p) return;
+  $('selname').textContent = 'Part' + (sel + 1);
+  $('pshape').value = p.shape; $('pcolor').value = p.color;
+  for (const [id, key, idx] of FIELDS) $(id).value = p[key][idx];
+}
+function rebuild() { refreshMeshes(); updateAnchor(); if (sel >= cur.parts.length) sel = cur.parts.length - 1; renderExplorer(); renderProps(); }
+
+// ---------- properties inputs ----------
+$('pshape').onchange = () => { P0().shape = $('pshape').value; rebuild(); };
+$('pcolor').oninput = () => { P0().color = $('pcolor').value; refreshMeshes(); renderExplorer(); };
+for (const [id, key, idx, lo, hi] of FIELDS) {
+  const el = $(id);
+  el.oninput = () => { const v = parseFloat(el.value); if (!isFinite(v)) return; P0()[key][idx] = Math.max(lo, Math.min(hi, v)); refreshMeshes(); };
+}
+
+// ---------- explorer buttons ----------
+document.querySelectorAll('[data-add]').forEach(b => b.onclick = () => {
+  if (cur.parts.length >= 24) { msg('Max 24 parts per item.', true); return; }
+  cur.parts.push(newPart(b.dataset.add));
+  sel = cur.parts.length - 1; rebuild();
+});
+$('new').onclick = () => resetItem();
+$('dup').onclick = () => {
+  if (cur.parts.length >= 24) { msg('Max 24 parts per item.', true); return; }
+  cur.parts.push(JSON.parse(JSON.stringify(P0())));
+  sel = cur.parts.length - 1; rebuild();
 };
+$('del').onclick = () => {
+  if (cur.parts.length <= 1) { msg('The item needs at least one part.', true); return; }
+  cur.parts.splice(sel, 1); sel = 0; rebuild();
+};
+$('cat').onchange = () => { cur.cat = $('cat').value; };
+$('joint').onchange = () => { cur.joint = $('joint').value; refreshMeshes(); updateAnchor(); };
+
+// ---------- click-select in the viewport (raycast) ----------
+const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
+let downXY = null;
+renderer.domElement.addEventListener('pointerdown', e => { downXY = [e.clientX, e.clientY]; });
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!downXY || Math.hypot(e.clientX - downXY[0], e.clientY - downXY[1]) > 5) { downXY = null; return; }
+  downXY = null;
+  const r = renderer.domElement.getBoundingClientRect();
+  ptr.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(ptr, camera);
+  if (!itemObj) return;
+  const hits = ray.intersectObjects(itemObj.children, false);
+  if (hits.length) { sel = hits[0].object.userData.partIdx || 0; renderExplorer(); renderProps(); }
+});
+
+// ---------- publish / list ----------
+function msg(t, err) { const m = $('msg'); m.textContent = t; m.style.color = err ? '#e5636b' : '#4cc38a'; }
+function resetItem() {
+  cur = { id: 0, name: '', cat: $('cat').value, joint: $('joint').value, parts: [newPart('box')] };
+  sel = 0; $('name').value = ''; $('pub').textContent = 'Publish'; msg('');
+  rebuild();
+}
 async function post(a, body) {
   const r = await fetch('api.php?action=' + a, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch' }, body: JSON.stringify(body) });
   return r.json().catch(() => ({}));
 }
 $('pub').onclick = async () => {
-  readForm();
-  if (!cur.name) { msg('Ge artikeln ett namn.', true); return; }
+  cur.name = $('name').value.trim();
+  if (!cur.name) { msg('Give the item a name.', true); return; }
   $('pub').disabled = true;
-  const j = await post('avatar_item_save', { item: cur });
+  const j = await post('avatar_item_save', { item: { id: cur.id, name: cur.name, cat: cur.cat, joint: cur.joint, parts: cur.parts } });
   $('pub').disabled = false;
   if (j.error) { msg(j.error, true); return; }
-  cur.id = j.item.id; msg('Publicerad som #' + j.item.id + ' – alla spelare kan utrusta den nu.');
+  cur.id = j.item.id; msg('Published as #' + j.item.id + ' - all players can wear it now.');
   renderList();
 };
 function renderList() {
   withCatalog(cat => {
     const mine = [...cat.values()].filter(i => i.creator === <?= (int)$me['id'] ?>).sort((a, b) => b.id - a.id);
     $('cnt').textContent = mine.length;
-    $('items').innerHTML = mine.map(it => `<div class="it"><b>${it.name.replace(/[<>&]/g, '')}</b><span>#${it.id} · ${catLabel(it.cat)} · ${it.shape} → ${it.joint}</span><span class="sw" style="background:${it.color}"></span>
-      <div class="ops"><button class="btn sm gr" data-edit="${it.id}">✎ Edit</button><button class="btn sm gr" data-del="${it.id}">Delete</button></div></div>`).join('') || '<span class="sub">Inga artiklar ännu.</span>';
+    $('items').innerHTML = mine.map(it => {
+      const np = it.parts && it.parts.length ? it.parts.length : 1;
+      return `<div class="it"><b>${it.name.replace(/[<>&]/g, '')}</b><span>#${it.id} · ${catLabel(it.cat)} · ${np} part${np > 1 ? 's' : ''} &rarr; ${it.joint}</span><span class="sw" style="background:${(it.parts && it.parts[0] ? it.parts[0] : it).color}"></span>
+      <div class="ops"><button class="btn sm gr" data-edit="${it.id}">&#9998; Edit</button><button class="btn sm gr" data-del="${it.id}">Delete</button></div></div>`;
+    }).join('') || '<span class="sub">No items yet.</span>';
     $('items').querySelectorAll('[data-edit]').forEach(b => b.onclick = () => {
       const it = cat.get(+b.dataset.edit); if (!it) return;
-      cur = { id: it.id, name: it.name, cat: it.cat, shape: it.shape, color: it.color, joint: it.joint, pos: it.pos.slice(), rot: it.rot.slice(), size: it.size.slice() };
-      $('name').value = it.name; $('cat').value = it.cat; $('shape').value = it.shape; $('color').value = it.color; $('joint').value = it.joint;
-      syncSliders(); preview(); $('pub').textContent = 'Update'; msg('Redigerar #' + it.id); scrollTo(0, 0);
+      const parts = it.parts && it.parts.length ? it.parts : [{ shape: it.shape, color: it.color, pos: it.pos, rot: it.rot, size: it.size }];
+      cur = { id: it.id, name: it.name, cat: it.cat, joint: it.joint, parts: JSON.parse(JSON.stringify(parts)) };
+      sel = 0; $('name').value = it.name; $('cat').value = it.cat; $('joint').value = it.joint;
+      $('pub').textContent = 'Update'; msg('Editing #' + it.id); scrollTo(0, 0);
+      rebuild();
     });
     $('items').querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
       if (!confirm('Delete item #' + b.dataset.del + ' permanently?')) return;
@@ -160,6 +287,6 @@ function renderList() {
 }
 loadCatalog();
 renderList();
-preview();
+resetItem();
 </script>
 <?php site_foot();

@@ -1,11 +1,11 @@
 // Multiplayer via Apinator. Skickar mätningar 30 ggr/s i paket 10 ggr/s, spelar upp andras rörelser mjukt.
 const THREE = window.THREE;
-import { applyEquipped } from './avataritems.js';
+const V = new URL(import.meta.url).search;   // samma versionsnummer som övriga moduler
 const q = v => Math.round(v * 100) / 100;
 const r3 = v => Math.round(v * 1000) / 1000;
 const angleLerp = (a, b, t) => a + (((b - a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI) * t;
 
-export function createNetwork(cfg, characters, identity, onError, onChat) {
+export function createNetwork(cfg, characters, identity, onError, onChat, itemsMod) {
   const N = cfg.network;
   const MAXP = N.maxPlayers || cfg.maxPlayers || 0;   // serverns maxgräns (Game Settings → Permissions)
   const others = new Map();   // id -> { avatar, snaps, off, lastSeen }
@@ -68,7 +68,7 @@ export function createNetwork(cfg, characters, identity, onError, onChat) {
     o.seat = +data.sd || 0; o.pnum = data.num;
     if (typeof data.hp === 'number') { o.hp = Math.max(0, Math.min(1e6, data.hp)); o.mh = Math.max(1, Math.min(1e6, +data.mh || 100)); }
     if (Array.isArray(data.c)) for (const m of data.c.slice(0, 3)) if (typeof m === 'string' && m.trim()) onChat?.(o.name, m.slice(0, 200), o.avatar, o.uid);
-    if (Array.isArray(data.eq)) applyEquipped(o.avatar, data.eq.slice(0, 12).map(x => +x || 0));   // utrustning: renderas identiskt hos alla klienter
+    if (Array.isArray(data.eq) && itemsMod) itemsMod.applyEquipped(o.avatar, data.eq.slice(0, 12).map(x => +x || 0));   // utrustning: renderas identiskt hos alla klienter
     for (const s of data.s.slice(0, 16)) { // [t, x, y, z, ry, fas, flaggor]
       const d = recv - s[0];                // min-filter: tar bort nätverks-jitter från avsändarens klocka
       if (o.off === null || d < o.off) o.off = d; else o.off += (d - o.off) * 0.005;

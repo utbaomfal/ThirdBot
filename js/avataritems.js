@@ -89,9 +89,19 @@ export function itemMesh(def) {
   m.userData.isItem = true;
   return m;
 }
-function disposeItem(m) {
+export function disposeItem(m) {
   if (m.parent) m.parent.remove(m);
-  if (m.geometry) m.geometry.dispose();
+  m.traverse(o => { if (o.geometry) o.geometry.dispose(); });
+}
+// Parts i en artikel: nya artiklar har parts[] (flera delar, som en Roblox-modell);
+// gamla enpartsartiklar har formen på toppnivå.
+export const itemParts = def => (def && Array.isArray(def.parts) && def.parts.length ? def.parts : [def]);
+// Bygg en hel artikel som grupp: en mesh per part, alla i ledens lokala system.
+export function itemGroup(def) {
+  const g = new THREE.Group();
+  for (const p of itemParts(def)) g.add(itemMesh(p));
+  g.userData.isItem = true;
+  return g;
 }
 
 // ---------- fästning ----------
@@ -104,9 +114,9 @@ export function attachDefs(av, defs) {
   for (const def of defs) {
     const joint = JOINTS.includes(def.joint) ? def.joint : 'torso';
     const host = u[joint] || av;
-    const m = itemMesh(def);
-    host.add(m);
-    u.items.push(m);
+    const g = itemGroup(def);
+    host.add(g);
+    u.items.push(g);
   }
 }
 // Utrustning från nätverk/konto: slår upp id:n i katalogen (cachad) och fäster. Idempotent per avatar+id-lista.

@@ -130,7 +130,7 @@ let EQ = <?= json_encode(array_values($u['equipped'] ?? [])) ?>;
       const el = $('wardrobe');
       el.innerHTML = items.length ? items.map(it => {
         const on = EQ.includes(it.id);
-        return `<div class="wi ${on ? 'on' : ''}" data-id="${it.id}" title="#${it.id}"><b>${it.name.replace(/[<>&]/g, '')}</b><span>#${it.id} · ${catLabel(it.cat)} · ${it.joint}</span><span class="sw" style="background:${it.color}"></span><span>${on ? '✓ Worn' : 'Wear'}</span></div>`;
+        return `<div class="wi ${on ? 'on' : ''}" data-id="${it.id}" title="#${it.id}"><b>${it.name.replace(/[<>&]/g, '')}</b><span>#${it.id} · ${catLabel(it.cat)} · ${it.joint} · ${(it.parts?.length || 1)} part${(it.parts?.length || 1) > 1 ? 's' : ''}</span><span class="sw" style="background:${(it.parts?.[0] || it).color}"></span><span>${on ? '✓ Worn' : 'Wear'}</span></div>`;
       }).join('') : '<span class="sub">No items published yet.</span>';
       el.querySelectorAll('.wi').forEach(card => card.onclick = async () => {
         const id = +card.dataset.id;
