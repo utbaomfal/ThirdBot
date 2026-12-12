@@ -55,4 +55,3 @@ h1{margin:0;font-size:28px;font-weight:800;line-height:1.2}h2{font-size:19px;mar
 .empty{padding:30px;text-align:center;color:var(--sub);background:var(--card);border:1px solid var(--line);border-radius:12px}
 @media(max-width:760px){.two{grid-template-columns:1fr!important}nav{padding:0 10px}.wrap{padding:16px 12px 60px}}
 CSS;
-CSS;
