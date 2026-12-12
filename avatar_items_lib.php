@@ -23,15 +23,55 @@ function avi_dirs() {
     if (!is_file($ht)) @file_put_contents($ht, "Options -Indexes\n<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\nDeny from all\n</IfModule>\n");
     return is_dir(AVI_DIR) && is_writable(AVI_DIR);
 }
+// Engångsreparation: artiklar sparade fore positions-klamp-fixen kan ha truncerats till y = 4
+// (torsons overkant = nacken). Hattar/har med joint 'head' som ligger under huvudets topp lyfts sa
+// att de vilar pa huvudet. Kopplas av med flaggan 'posfix' sa att det bara kors en gang.
+function avi_repair_clamped($d) {
+    if (!is_array($d) || !empty($d['posfix'])) return $d;
+    $changed = false;
+    foreach ($d['items'] as &$it) {
+        if (($it['joint'] ?? '') !== 'head' || !in_array($it['cat'] ?? '', ['hat', 'hair'], true)) continue;
+        $parts = isset($it['parts']) && is_array($it['parts']) && $it['parts'] ? $it['parts'] : [$it];
+        $allClamped = true; $minY = INF;
+        foreach ($parts as $p) {
+            $y = (float)($p['pos'][1] ?? 0); $sy = (float)($p['size'][1] ?? 1);
+            if (abs($y - 4.0) > 0.001) $allClamped = false;          // exakt klampgransen = sparad av gamla koden
+            $minY = min($minY, $y - $sy / 2);
+        }
+        if (!$allClamped || $minY >= 5.05) continue;                 // redan pa/ovanfor huvudet
+        $delta = round(5.15 - $minY, 3);
+        foreach ($parts as &$p) $p['pos'][1] = round((float)($p['pos'][1] ?? 0) + $delta, 3);
+        unset($p);
+        if (isset($it['parts']) && is_array($it['parts'])) $it['parts'] = $parts;
+        $it['pos'] = $parts[0]['pos']; $it['size'] = $parts[0]['size'];   // hall toppniva synkad (bakatkompatibelt)
+        $changed = true;
+    }
+    unset($it);
+    if ($changed) $d['v'] = (int)($d['v'] ?? 1) + 1;                 // browserna hamtar om katalogen
+    $d['posfix'] = 1;
+    return $d;
+}
 function avi_read($fresh = false) {
     static $cache = null;
     if ($fresh) $cache = null;
     if ($cache !== null) return $cache;
+    $d = null;
     if (is_file(AVI_FILE)) {
         $d = json_decode((string)file_get_contents(AVI_FILE), true);
-        if (is_array($d) && isset($d['items'])) return $cache = $d;
+        if (!(is_array($d) && isset($d['items']))) $d = null;
     }
-    return $cache = ['v' => 1, 'next' => AVI_FIRST_ID, 'items' => []];
+    if (!$d) return $cache = ['v' => 1, 'next' => AVI_FIRST_ID, 'items' => [], 'posfix' => 1];
+    $fixed = avi_repair_clamped($d);
+    if ($fixed !== $d && ($fh = fopen(AVI_FILE, 'c+'))) {   // persistera reparationen en gang (flock skyddar mot race)
+        flock($fh, LOCK_EX);
+        $cur = json_decode((string)stream_get_contents($fh), true);
+        if (!is_array($cur) || !isset($cur['items'])) $cur = null;
+        $out = avi_repair_clamped($cur ?: $fixed);
+        ftruncate($fh, 0); rewind($fh); fwrite($fh, json_encode($out, JSON_UNESCAPED_UNICODE)); fflush($fh);
+        flock($fh, LOCK_UN); fclose($fh);
+        $fixed = $out;
+    }
+    return $cache = $fixed;
 }
 function avi_mutate($fn) {
     avi_dirs();
