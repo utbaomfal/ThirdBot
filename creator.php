@@ -156,7 +156,7 @@ if (THREE.OrbitControls) {
 // ---------- editor state ----------
 const DEF_POS = { head: [0, 5.6, 0], torso: [0, 3, 1.2], armL: [0, -1, 0], armR: [0, -1, 0], legL: [0, -1, 0], legR: [0, -1, 0] };
 const FIELDS = [
-  ['px', 'pos', 0, -4, 4], ['py', 'pos', 1, -4, 4], ['pz', 'pos', 2, -4, 4],
+  ['px', 'pos', 0, -12, 12], ['py', 'pos', 1, -10, 16], ['pz', 'pos', 2, -12, 12],
   ['rx', 'rot', 0, -180, 180], ['ry', 'rot', 1, -180, 180], ['rz', 'rot', 2, -180, 180],
   ['sx', 'size', 0, 0.05, 6], ['sy', 'size', 1, 0.05, 6], ['sz', 'size', 2, 0.05, 6],
 ];

@@ -7,7 +7,7 @@ const THREE = window.THREE;
 
 const DEF_POS = { head: [0, 5.6, 0], torso: [0, 3, 1.2], armL: [0, -1, 0], armR: [0, -1, 0], legL: [0, -1, 0], legR: [0, -1, 0] };
 const FIELDS = [
-  ['isPx', 'pos', 0, -4, 4], ['isPy', 'pos', 1, -4, 4], ['isPz', 'pos', 2, -4, 4],
+  ['isPx', 'pos', 0, -12, 12], ['isPy', 'pos', 1, -10, 16], ['isPz', 'pos', 2, -12, 12],
   ['isRx', 'rot', 0, -180, 180], ['isRy', 'rot', 1, -180, 180], ['isRz', 'rot', 2, -180, 180],
   ['isSx', 'size', 0, 0.05, 6], ['isSy', 'size', 1, 0.05, 6], ['isSz', 'size', 2, 0.05, 6],
 ];
