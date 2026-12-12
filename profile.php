@@ -19,18 +19,18 @@ usort($games, fn($a, $b) => $b['updated'] <=> $a['updated']);
 $ver = max(array_map('filemtime', glob(__DIR__ . '/js/*.js')));
 $three = '<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>';
 site_head($display, $me, '<style>
-.head{display:grid;grid-template-columns:300px 1fr;gap:26px;align-items:center}.stage{position:relative;width:300px;height:380px;border-radius:12px;background:radial-gradient(circle at 50% 35%,#4a4d52,#2b2d30 70%);overflow:hidden}
-.seg{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);display:flex;background:#1b1d1f;border-radius:8px;padding:3px;gap:2px;z-index:2}.seg button{border:0;background:transparent;color:#bdbebe;font:700 12px Montserrat,Arial,sans-serif;padding:6px 16px;border-radius:6px;cursor:pointer}.seg button.on{background:#fff;color:#111}
+.head{display:grid;grid-template-columns:300px 1fr;gap:26px;align-items:center}.stage{position:relative;width:300px;height:380px;border-radius:12px;background:radial-gradient(circle at 50% 35%,#EDF0F5,#D6DCE5 70%);overflow:hidden}
+.seg{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);display:flex;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:3px;gap:2px;z-index:2}.seg button{border:0;background:transparent;color:var(--sub);font:700 12px Montserrat,Arial,sans-serif;padding:6px 16px;border-radius:6px;cursor:pointer;transition:background .15s,color .15s}.seg button.on{background:var(--blue);color:#fff}
 .nick{font-size:30px;font-weight:800;line-height:1.15;word-break:break-word}.un{color:var(--sub);font-weight:600;margin:2px 0 14px}
 .stats{display:flex;gap:26px;margin:14px 0}.stats a,.stats div{text-align:left}.stats b{display:block;font-size:22px;font-weight:800}.stats span{font-size:12px;color:var(--sub);font-weight:600}
-.meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));background:var(--card);border-radius:10px;overflow:hidden;margin-top:18px}.meta div{padding:12px 14px;box-shadow:inset -1px -1px 0 var(--bg)}.meta b{display:block;font-size:11px;color:var(--sub);text-transform:uppercase;letter-spacing:.04em}
+.meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));background:var(--card);border-radius:10px;overflow:hidden;margin-top:18px}.meta div{padding:12px 14px;box-shadow:inset -1px -1px 0 var(--line)}.meta b{display:block;font-size:11px;color:var(--sub);text-transform:uppercase;letter-spacing:.04em}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.msg{color:var(--red);font-size:12px;min-height:16px}
-input.t{height:36px;border-radius:6px;border:1px solid var(--line);background:#232527;color:#fff;padding:0 10px;font:600 14px Montserrat,Arial,sans-serif;width:230px}
+input.t{height:36px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--text);padding:0 10px;font:600 14px Montserrat,Arial,sans-serif;width:230px}
 @media(max-width:760px){.head{grid-template-columns:1fr}.stage{margin:0 auto}}
 .ward{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
 .wi{background:var(--card2);border:2px solid transparent;border-radius:8px;padding:10px;cursor:pointer;transition:transform .1s,border-color .1s}
 .wi:hover{transform:translateY(-2px)}
-.wi.on{border-color:var(--green);background:#264238}
+.wi.on{border-color:var(--green);background:#EAF7F0}
 .wi b{display:block;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wi span{font-size:11px;color:var(--sub)}
 .wi .sw{display:block;height:6px;border-radius:3px;margin:6px 0}
@@ -94,7 +94,7 @@ let avView = null;
     avView = await createAvatarView($('stage'), UID, CFG, EQ0);
     const set = m => { view.show(m); $('b2').classList.toggle('on', m === '2d'); $('b3').classList.toggle('on', m === '3d'); };
     $('b2').onclick = () => set('2d'); $('b3').onclick = () => set('3d');
-  } catch (e) { $('stage').insertAdjacentHTML('afterbegin', '<div style="padding:20px;color:#bdbebe">Could not load the avatar.</div>'); console.error(e); }
+  } catch (e) { $('stage').insertAdjacentHTML('afterbegin', '<div style="padding:20px;color:#606162">Could not load the avatar.</div>'); console.error(e); }
 })();
 const post = async (a, b) => { const r = await fetch('auth.php?action=' + a, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch' }, body: JSON.stringify(b) }); return r.json().catch(() => ({})); };
 document.querySelectorAll('[data-f]').forEach(b => { b.onclick = async () => { b.disabled = true; const r = await fetch('social.php?action=friend', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch' }, body: JSON.stringify({ op: b.dataset.f, id: UID }) }); const j = await r.json().catch(() => ({})); if (j.ok) location.reload(); else { b.disabled = false; alert(j.error || 'Something went wrong.'); } }; });

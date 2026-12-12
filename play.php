@@ -87,6 +87,8 @@ window.RBX_SCHEMA = <?= trim(file_get_contents(__DIR__ . '/schema.json')) ?>;
 <?php elseif ($g === 'draft'): ?>try { window.GAME_MAP = JSON.parse(localStorage.getItem('rbx_draft') || 'null'); } catch (e) { window.GAME_MAP = null; }
 <?php endif; ?></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="js/vendor/OrbitControls.js?v=<?= $ver ?>"></script>
+<script src="js/vendor/TransformControls.js?v=<?= $ver ?>"></script>
 <script type="module" src="js/main.js?v=<?= $ver ?>"></script>
 </body>
 </html>

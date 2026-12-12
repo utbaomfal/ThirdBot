@@ -18,13 +18,13 @@ $related = gm_related($e, $meId, 8); $hue = hexdec(substr(md5($id), 0, 3)) % 360
 $dev = []; foreach (['computer' => 'Computer', 'phone' => 'Phone', 'tablet' => 'Tablet'] as $k => $l) if ($S['devices'][$k]) $dev[] = $l;
 $n = fn($v) => number_format((int)$v);
 site_head($e['name'], $me, '<style>
-.top{display:grid;grid-template-columns:1.55fr 1fr;gap:20px}.shot{aspect-ratio:16/9;border-radius:10px;overflow:hidden;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,hsl(' . $hue . ',45%,32%),hsl(' . (($hue + 50) % 360) . ',45%,22%))}
-.shot img{width:100%;height:100%;object-fit:cover}.shot .ph{font-size:90px;font-weight:800;opacity:.5}
-.by a{color:#7da4ff;font-weight:700}.age{display:inline-flex;align-items:center;gap:6px;margin:10px 0 14px}
-.play{width:100%;height:56px;font-size:20px}.rate{display:flex;gap:8px;margin-top:14px}.rate button{flex:1;height:40px;border:0;border-radius:6px;background:var(--card2);color:#fff;font:700 14px Montserrat,Arial,sans-serif;cursor:pointer}.rate button:hover{background:#45484b}.rate button.on{background:var(--blue)}
-.bar{height:5px;border-radius:3px;background:#6b2e33;margin-top:12px;overflow:hidden}.bar i{display:block;height:100%;background:#4cc38a}
-.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));background:var(--card);border-radius:10px;overflow:hidden;margin-top:20px}.facts div{padding:12px 14px;box-shadow:inset -1px -1px 0 var(--bg)}.facts b{display:block;font-size:11px;color:var(--sub);font-weight:700;text-transform:uppercase;letter-spacing:.04em}.facts span{font-weight:700;font-size:15px}
-.desc{white-space:pre-wrap;word-break:break-word}.warn{color:#ffb3b8;font-size:13px;margin-top:8px}.tools{margin-top:10px;display:flex;gap:8px;flex-wrap:wrap}
+.top{display:grid;grid-template-columns:1.55fr 1fr;gap:20px}.shot{aspect-ratio:16/9;border-radius:10px;overflow:hidden;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,hsl(' . $hue . ',55%,78%),hsl(' . (($hue + 50) % 360) . ',55%,68%))}
+.shot img{width:100%;height:100%;object-fit:cover}.shot .ph{font-size:90px;font-weight:800;opacity:.35;color:#fff;text-shadow:0 1px 3px rgba(25,27,29,.25)}
+.by a{color:var(--blue);font-weight:700}.age{display:inline-flex;align-items:center;gap:6px;margin:10px 0 14px}
+.play{width:100%;height:56px;font-size:20px}.rate{display:flex;gap:8px;margin-top:14px}.rate button{flex:1;height:40px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text);font:700 14px Montserrat,Arial,sans-serif;cursor:pointer;transition:background .15s}.rate button:hover{background:#E3E4E5}.rate button.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.bar{height:5px;border-radius:3px;background:#E3E4E5;margin-top:12px;overflow:hidden}.bar i{display:block;height:100%;background:var(--green)}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));background:var(--card);border-radius:10px;overflow:hidden;margin-top:20px}.facts div{padding:12px 14px;box-shadow:inset -1px -1px 0 var(--line)}.facts b{display:block;font-size:11px;color:var(--sub);font-weight:700;text-transform:uppercase;letter-spacing:.04em}.facts span{font-weight:700;font-size:15px}
+.desc{white-space:pre-wrap;word-break:break-word}.warn{color:var(--red);font-size:13px;margin-top:8px}.tools{margin-top:10px;display:flex;gap:8px;flex-wrap:wrap}
 </style>');
 ?>
 <div class="wrap">

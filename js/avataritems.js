@@ -10,7 +10,7 @@ export const JOINTS = ['head', 'torso', 'armL', 'armR', 'legL', 'legR'];
 const CAT_LABEL = { tshirt: 'T-Shirt', shirt: 'Shirt', pants: 'Pants', hat: 'Hat', hair: 'Hair', glasses: 'Glasses', accessory: 'Accessory' };
 export const catLabel = c => CAT_LABEL[c] || c;
 
-const LS_KEY = 'rbx_item_catalog';
+const LS_KEY = 'rbx_item_catalog_v2';   // v2: ogiltigforklarar gamla cachar sa att publicerade artiklar alltid hamtas farskt
 let catalog = null;                 // Map id -> def
 let catalogV = 0;
 let loading = null;
@@ -203,8 +203,9 @@ export function applyEquipped(av, ids, force) {
   const sig = (ids || []).join(',');
   if (!force && av.userData.eqSig === sig) return;
   av.userData.eqSig = sig;
-  withCatalog(cat => {
-    if (av.userData.eqSig !== sig) return;
-    attachDefs(av, defsFor(ids));
-  });
+  const attach = () => { if (av.userData && av.userData.eqSig === sig) attachDefs(av, defsFor(ids)); };
+  attach();
+  // Fäst om när en nyare katalog haulits från servern.
+  const v0 = catalogV;
+  loadCatalog().then(() => { if (catalogV !== v0) attach(); });
 }

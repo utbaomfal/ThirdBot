@@ -14,8 +14,8 @@ if (!avi_is_creator($me)) {
 }
 $ver = max(array_map('filemtime', glob(__DIR__ . '/js/*.js')));
 $three = '<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>';
-$orbit = '<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>';
-$trans = '<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/TransformControls.js"></script>';
+$orbit = '<script src="js/vendor/OrbitControls.js?v=' . $ver . '"></script>';
+$trans = '<script src="js/vendor/TransformControls.js?v=' . $ver . '"></script>';
 site_head('Creator', $me, '<style>
 .stb{display:flex;gap:10px;flex-wrap:wrap;align-items:center;background:var(--card);border-radius:10px;padding:10px 14px;margin-top:14px}
 .stb label{font-size:12px;color:var(--sub);font-weight:700;display:flex;gap:6px;align-items:center}
@@ -49,7 +49,7 @@ site_head('Creator', $me, '<style>
 .it .ops{display:flex;gap:6px;margin-top:4px}
 #msg{min-height:18px;font-size:12px;font-weight:700}
 @media(max-width:1000px){.cols{grid-template-columns:1fr}.stage{min-height:420px}}
-</style>' . $three . $orbit);
+</style>' . $three . $orbit . $trans);
 ?>
 <div class="wrap">
   <h1>Item Studio <span class="pill">Creator</span></h1>

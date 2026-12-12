@@ -70,7 +70,7 @@ export function createRagdoll(THREE, scene, groundAt, gravity) {
       const ii = new V(3 / (m * (half.y * half.y + half.z * half.z)), 3 / (m * (half.x * half.x + half.z * half.z)), 3 / (m * (half.x * half.x + half.y * half.y)));
       const jit = () => (Math.random() - 0.5);
       pieces.push({ holder, pos, q: avQ.clone(), half, invM: 1 / m, ii, rad: half.length(),
-        v: new V(vel.x + jit() * 0.4, vel.y, vel.z + jit() * 0.4), w: new V(jit() * 0.8, jit() * 0.8, jit() * 0.8), still: 0, rest: false });
+        v: new V(jit() * 0.4, vel.y, jit() * 0.4), w: new V(jit() * 0.8, jit() * 0.8, jit() * 0.8), still: 0, rest: false });   // faller rakt ner utan kroppens framåtriktade hastighet
       holder.position.copy(pos); holder.quaternion.copy(avQ);
     }
   }
