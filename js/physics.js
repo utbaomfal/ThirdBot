@@ -100,7 +100,7 @@ export function createPhysics(cfg, colliders, characters) {
       if (k >= 1 || body.y >= top - 0.01) return;
       if (fromAbove) { body.y = top; if (body.vy < 0) body.vy = 0; return; }    // föll ovanifrån: landa på toppen
       if (body.grounded && top - body.y <= STEP + 0.01 + rise) return;      // låg kant = trappsteg (lyfts i vertikala steget)
-      body.x = e.cx + ox / k; body.z = e.cz + oz / k; return;                 // hoppat in underifrån/från sidan: skjut ut radiellt
+      pushOut(e, ox, oz, k, rise); return;                                    // in i sidan: glid + gradvis utskjutning (aldrig teleport)
     }
     if (!(top > -1e8) || body.y >= top - 0.01) return;
     if (!e.flat) {                                    // boll: hoppa/gå UNDER den utan att bli påverkad
@@ -111,14 +111,26 @@ export function createPhysics(cfg, colliders, characters) {
       }
     }
     if (fromAbove && top - body.y <= H) { body.y = top; if (body.vy < 0) body.vy = 0; return; }   // landar på ytan uppifrån
-    if (body.grounded && top - body.y <= STEP + rise) { body.y = top; if (body.vy < 0) body.vy = 0; return; }  // går uppför branta kullar (som Roblox)
+    // GÅ/HOPPA längs kullens yta: var man på/över ytan i förra läget (eller står på marken och ytan
+    // bara stigit ett trappsteg) => lyfts upp på ytan. Hopp uppför/längs kullen fortsätter obehindrat.
+    const along = (topOld > -1e8 && body.py >= topOld - 0.05) || (body.grounded && top - body.y <= STEP + rise);
+    if (along && top - body.y <= H) { body.y = top; if (body.vy < 0) body.vy = 0; return; }
     const nxn = ox / (e.a * e.a), nzn = oz / (e.c * e.c), nl = Math.hypot(nxn, nzn) || 1, ux = nxn / nl, uz = nzn / nl;   // för brant/högt: glid längs ytan
     const into = body.vx * ux + body.vz * uz;
     if (into < 0) { body.vx -= into * ux; body.vz -= into * uz; }
-    // hoppat in underifrån i en rund form: skjut ut horisontellt till kanten istället för att teleporteras upp
+    // hoppat in från sidan i en rund form: glid + gradvis utskjutning åt kanten (max ~0.4 studs/frame) – ALDRIG teleport
     const k2 = Math.hypot(ox / e.a, oz / e.c);
-    if (k2 > 1e-6 && k2 < 1) { body.x = e.cx + ox / k2 * 1.002; body.z = e.cz + oz / k2 * 1.002; return; }
+    if (k2 > 1e-6 && k2 < 1) { pushOut(e, ox, oz, k2, rise); return; }
     const rem = Math.min(R, 0.5); body.x += ux * rem * 0.25; body.z += uz * rem * 0.25;
+  }
+
+  // Skjut ut spelaren mot kanten av en rund form GRADVIS (max ~0.4 studs/frame + förflyttningen) –
+  // aldrig ett stort hopp: det kändes som en teleport bakåt när man hoppade in i kullar.
+  function pushOut(e, ox, oz, k, rise) {
+    const tx = e.cx + ox / k * 1.002, tz = e.cz + oz / k * 1.002;
+    const d = Math.hypot(tx - body.x, tz - body.z);
+    const st = Math.min(d, 0.4 + rise);
+    if (d > 1e-6) { body.x += (tx - body.x) / d * st; body.z += (tz - body.z) / d * st; }
   }
 
   // Skjut ut spelaren ur byggnader (ingen "fastna", man glider längs väggen)

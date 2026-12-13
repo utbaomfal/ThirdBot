@@ -1,14 +1,14 @@
 <?php
 // Item Studio - Roblox Studio-like editor for avatar items (t-shirts, hats, hair, glasses, accessories ...).
 // Item creator on the web (homepage). New items: only the creator account (uid 1000000001).
-// Published items can be opened and edited by any logged-in user (collaborative, like games in Studio).
+// Published items: only the item's creator can edit or delete them (ownership is enforced in the API).
 // (a small Roblox Model), previewed live on a test rig, then published to the catalog so every
 // player can equip it and all clients render it identically.
 require __DIR__ . '/site_ui.php';
 require_once __DIR__ . '/avatar_items_lib.php';
 $cfg = require __DIR__ . '/config.php';
 $me = auth_user();
-$canCreate = avi_is_creator($me);          // nya artiklar: bara skaparkontot (uid 1000000001). Alla inloggade får redigera publicerade artiklar.
+$canCreate = avi_is_creator($me);          // nya artiklar: bara skaparkontot (uid 1000000001). Redigera: bara artikelns skapare.
 if (!$me) {
     http_response_code(401); site_head('Creator', $me);
     echo '<div class="wrap"><div class="empty"><h1>Creator</h1><p>Log in to edit published avatar items.</p><a class="btn" href="login.php?next=creator.php">Log In</a> <a class="btn" href="./">Back to Home</a></div></div>';
@@ -23,6 +23,7 @@ site_head('Creator', $me, '<style>
 .stb label{font-size:12px;color:var(--sub);font-weight:700;display:flex;gap:6px;align-items:center}
 .stb input[type=text]{height:32px;border-radius:6px;border:1px solid var(--line);background:#232527;color:#fff;padding:0 8px;font:600 13px Montserrat,Arial,sans-serif;width:200px}
 .stb select{height:32px;border-radius:6px;border:1px solid var(--line);background:#232527;color:#fff;padding:0 8px;font:600 13px Montserrat,Arial,sans-serif}
+.imglbl #imgprev{width:30px;height:30px;border-radius:6px;object-fit:cover;border:1px solid var(--line)}
 .cols{display:grid;grid-template-columns:215px 1fr 255px;gap:14px;align-items:stretch;margin-top:14px}
 .stage{position:relative;min-height:620px;border-radius:12px;background:radial-gradient(circle at 50% 35%,#4a4d52,#2b2d30 70%);overflow:hidden;touch-action:none}
 .stage .hint{position:absolute;left:10px;bottom:8px;color:#bdbebe;font-size:11px;pointer-events:none}
@@ -60,6 +61,7 @@ site_head('Creator', $me, '<style>
     <label>Name <input type="text" id="name" maxlength="40" placeholder="Item name"></label>
     <label>Category <select id="cat"></select></label>
     <label>Attach to <select id="joint"></select></label>
+    <label class="imglbl">Image <input type="file" id="imgfile" accept="image/png,image/jpeg,image/webp" hidden><span class="btn gr sm" id="imgbtn" title="Put an image texture on the item (fancy clothes)">🖼 Upload image</span><img id="imgprev" alt="" hidden><button class="btn gr sm" id="imgdel" hidden>✕</button></label>
     <button class="btn gr sm" id="new" <?= $canCreate ? '' : 'hidden' ?>>New</button>
     <button class="btn gr sm" id="dup">Duplicate part</button>
     <button class="btn gr sm" id="del">Delete part</button>
@@ -116,6 +118,7 @@ site_head('Creator', $me, '<style>
 <script type="module">
 const CFG = <?= json_encode(['character' => $cfg['character'], 'animation' => $cfg['animation']]) ?>;
 const CAN_CREATE = <?= $canCreate ? 'true' : 'false' ?>;   // nya artiklar: bara skaparkontot
+const MY_ID = <?= $me ? (int)$me['id'] : 0 ?>;              // bara artikelns skapare får redigera den
 const $ = i => document.getElementById(i);
 const THREE = window.THREE;
 const { SHAPES, JOINTS, JOINT_PIV, catLabel, itemMesh, disposeItem, syncPartFromMesh, loadCatalog, withCatalog } = await import('./js/avataritems.js?v=<?= $ver ?>');
@@ -300,8 +303,40 @@ function resetItem() {
   if (CLOTH_TPL[c]) cur.parts = CLOTH_TPL[c].map(([j, pos, size]) => ({ shape: 'box', color: TPL_COLOR[c], joint: j, pos: pos.slice(), rot: [0, 0, 0], size: size.slice() }));
   else cur.parts = [newPart('box')];
   sel = 0; $('name').value = ''; $('pub').textContent = 'Publish'; msg('');
+  setImg('');
   rebuild();
 }
+// ---------- bild (texture) pa kladerna: las in, skala till max 256 px, lagra som dataURL ----------
+function setImg(url) {
+  cur.img = url || '';
+  const pv = $('imgprev'), dl = $('imgdel');
+  if (url) { pv.src = url; pv.hidden = false; dl.hidden = false; $('imgbtn').textContent = '🖼 Change image'; }
+  else { pv.hidden = true; dl.hidden = true; $('imgbtn').textContent = '🖼 Upload image'; }
+}
+$('imgbtn').onclick = () => $('imgfile').click();
+$('imgfile').onchange = () => {
+  const f = $('imgfile').files && $('imgfile').files[0]; $('imgfile').value = '';
+  if (!f) return;
+  const rd = new FileReader();
+  rd.onload = () => {
+    const im = new Image();
+    im.onload = () => {
+      const k = Math.min(1, 256 / Math.max(im.width, im.height));
+      const cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.round(im.width * k)); cv.height = Math.max(1, Math.round(im.height * k));
+      cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
+      let url = cv.toDataURL('image/png');
+      if (url.length > 140000) url = cv.toDataURL('image/jpeg', 0.82);   // for stor png => jpeg (tan transparent)
+      if (url.length > 145000) { msg('The image is too large - use a smaller one.', true); return; }
+      setImg(url); msg('Image added - it will appear on the item for everyone when you publish.');
+      rebuild();
+    };
+    im.onerror = () => msg('Could not read that image.', true);
+    im.src = rd.result;
+  };
+  rd.readAsDataURL(f);
+};
+$('imgdel').onclick = () => { setImg(''); rebuild(); };
 async function post(a, body) {
   const r = await fetch('api.php?action=' + a, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch' }, body: JSON.stringify(body) });
   return r.json().catch(() => ({}));
@@ -310,7 +345,7 @@ $('pub').onclick = async () => {
   cur.name = $('name').value.trim();
   if (!cur.name) { msg('Give the item a name.', true); return; }
   $('pub').disabled = true;
-  const j = await post('avatar_item_save', { item: { id: cur.id, name: cur.name, cat: cur.cat, joint: cur.joint, parts: cur.parts } });
+  const j = await post('avatar_item_save', { item: { id: cur.id, name: cur.name, cat: cur.cat, joint: cur.joint, parts: cur.parts, img: cur.img || '' } });
   $('pub').disabled = false;
   if (j.error) { msg(j.error, true); return; }
   cur.id = j.item.id; msg('Published as #' + j.item.id + ' - all players can wear it now.');
@@ -318,18 +353,20 @@ $('pub').onclick = async () => {
 };
 function renderList() {
   withCatalog(cat => {
-    const mine = [...cat.values()].sort((a, b) => b.id - a.id);   // alla artiklar: vem som helst (inloggad) kan redigera dem
+    const mine = [...cat.values()].sort((a, b) => b.id - a.id);   // alla artiklar listas, men bara egna går att redigera
     $('cnt').textContent = mine.length;
     $('items').innerHTML = mine.map(it => {
       const np = it.parts && it.parts.length ? it.parts.length : 1;
-      return `<div class="it"><b>${it.name.replace(/[<>&]/g, '')}</b><span>#${it.id} · ${catLabel(it.cat)} · ${np} part${np > 1 ? 's' : ''} &rarr; ${it.joint}</span><span class="sw" style="background:${(it.parts && it.parts[0] ? it.parts[0] : it).color}"></span>
-      <div class="ops"><button class="btn sm gr" data-edit="${it.id}">&#9998; Edit</button>${CAN_CREATE ? `<button class="btn sm gr" data-del="${it.id}">Delete</button>` : ''}</div></div>`;
+      const owned = +it.creator === MY_ID;
+      return `<div class="it"><b>${it.name.replace(/[<>&]/g, '')}</b><span>#${it.id} · ${catLabel(it.cat)} · ${np} part${np > 1 ? 's' : ''} &rarr; ${it.joint}${it.img ? ' · 🖼' : ''}${owned ? '' : ' · by creator'}</span><span class="sw" style="background:${(it.parts && it.parts[0] ? it.parts[0] : it).color}"></span>
+      <div class="ops">${owned ? `<button class="btn sm gr" data-edit="${it.id}">&#9998; Edit</button>` : ''}${CAN_CREATE && owned ? `<button class="btn sm gr" data-del="${it.id}">Delete</button>` : ''}</div></div>`;
     }).join('') || '<span class="sub">No items yet.</span>';
     $('items').querySelectorAll('[data-edit]').forEach(b => b.onclick = () => {
       const it = cat.get(+b.dataset.edit); if (!it) return;
       const parts = it.parts && it.parts.length ? it.parts : [{ shape: it.shape, color: it.color, pos: it.pos, rot: it.rot, size: it.size }];
-      cur = { id: it.id, name: it.name, cat: it.cat, joint: it.joint, parts: JSON.parse(JSON.stringify(parts)) };
+      cur = { id: it.id, name: it.name, cat: it.cat, joint: it.joint, parts: JSON.parse(JSON.stringify(parts)), img: it.img || '' };
       sel = 0; $('name').value = it.name; $('cat').value = it.cat; $('joint').value = it.joint;
+      setImg(it.img || '');
       $('pub').textContent = 'Update'; msg('Editing #' + it.id); scrollTo(0, 0);
       rebuild();
     });

@@ -57,6 +57,14 @@ h2{margin:26px 0 12px;font-size:18px;font-weight:800}
 .empty{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:30px;text-align:center;color:var(--sub)}
 .empty .btn{margin-top:12px}
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 16px}
+.ugrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+.ucard{display:flex;align-items:center;gap:11px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;transition:transform .15s,box-shadow .15s}
+.ucard:hover{transform:translateY(-2px);box-shadow:0 8px 20px rgba(25,27,29,.08)}
+.uav{width:38px;height:38px;border-radius:50%;background:linear-gradient(135deg,#335FFF,#7B5CFF);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:16px;flex:0 0 auto}
+.ucard .un{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ucard .uat{color:var(--sub);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ucard .um{min-width:0;display:flex;flex-direction:column}
+.ucard .uadd{margin-left:auto;color:var(--blue);font-weight:700;font-size:12px;flex:0 0 auto}
 .chip{padding:7px 16px;border-radius:99px;border:1px solid var(--line);background:#fff;font-weight:700;font-size:13px;color:var(--sub);cursor:pointer;transition:background .15s,color .15s,border-color .15s}
 .chip:hover{background:var(--hover);color:var(--text)}
 .chip.on{background:var(--blue);border-color:var(--blue);color:#fff}
@@ -79,7 +87,7 @@ h2{margin:26px 0 12px;font-size:18px;font-weight:800}
   <a class="l" href="creator.php">Creator</a>
 <?php endif; ?>
   <span class="sp"></span>
-  <input id="q" type="search" placeholder="Search games" autocomplete="off">
+  <input id="q" type="search" placeholder="Search games & players" autocomplete="off">
   <div class="nav-r">
 <?php if ($me): ?>
     <a class="who" href="profile.php?u=<?= htmlspecialchars($me['username']) ?>" title="My profile · User ID <?= (int)$me['id'] ?>"><span class="av"><?= htmlspecialchars(strtoupper(substr($me['username'], 0, 1))) ?></span><?= htmlspecialchars($me['display']) ?></a>
@@ -109,6 +117,7 @@ h2{margin:26px 0 12px;font-size:18px;font-weight:800}
   <div id="mine-wrap" style="display:none"><h2>My games</h2><div class="grid" id="mine"></div></div>
   <div id="recent-wrap" style="display:none"><h2>Recently updated</h2><div class="hrow" id="recent"></div></div>
   <div id="discover"><h2>Discover</h2><div class="chips" id="chips"></div></div>
+  <div id="users-wrap" style="display:none"><h2>Players</h2><div class="ugrid" id="users"></div><p class="usub" style="display:none" id="u-none">No players matched.</p></div>
   <h2 id="all-h">Games</h2>
   <div class="grid" id="grid"></div>
   <div id="msg"></div>
@@ -172,7 +181,23 @@ function render() {
   $('#recent-wrap').style.display = recent.length ? '' : 'none';
   $('#recent').innerHTML = recent.map(card).join('');
   $('#all-h').textContent = q ? 'Search results' : curGenre === 'All' ? 'All games' : esc(curGenre);
+  renderUsers(q);
   $('#msg').innerHTML = (!games.length && !q) ? '<div class="empty">No published games yet.<br><a class="btn g" href="studio.php">Create the first one</a></div>' : '';
+}
+// ---------- spelarsökning: samma sökruta som spelen (klicka = profil där man kan adda vänner) ----------
+let usersToken = 0;
+async function renderUsers(q) {
+  const t = ++usersToken;
+  if (!q) { $('#users-wrap').style.display = 'none'; return; }
+  try {
+    const r = await fetch('api.php?action=users&q=' + encodeURIComponent(q), { cache: 'no-store' });
+    const j = await r.json();
+    if (t !== usersToken) return;
+    const us = j.users || [];
+    $('#users-wrap').style.display = '';
+    $('#u-none').style.display = us.length ? 'none' : '';
+    $('#users').innerHTML = us.map(u => `<a class="ucard" href="profile.php?u=${encodeURIComponent(u.username)}" title="Open profile – add friend"><span class="uav">${esc((u.display || u.username).charAt(0).toUpperCase())}</span><span class="um"><span class="un">${esc(u.display || u.username)}</span><span class="uat">@${esc(u.username)} · ID ${esc(u.id)}</span></span><span class="uadd">Add friend ›</span></a>`).join('');
+  } catch (e) { }
 }
 renderChips();
 async function load() {

@@ -181,6 +181,19 @@ if ($action === 'mine') {                       // Studio: mina spel (även priv
     usort($rows, fn($x, $y) => $y['updated'] <=> $x['updated']);
     out(['games' => array_map($entryOut, $rows)]);
 }
+if ($action === 'users') {                      // sök spelare (homepage-sökrutan: spel + spelare)
+    $q = strtolower(trim((string)($_GET['q'] ?? '')));
+    if ($q === '' || strlen($q) > 40) out(['users' => []]);
+    $rows = [];
+    foreach (acc_read()['users'] as $u) {
+        $p = acc_public($u);
+        $hay = strtolower($p['username'] . ' ' . $p['display']);
+        if (strpos($hay, $q) !== false) $rows[] = $p + ['exact' => strtolower($p['username']) === $q || strtolower($p['display']) === $q];
+        if (count($rows) >= 24) break;
+    }
+    usort($rows, fn($a, $b) => ($b['exact'] <=> $a['exact']) ?: strcasecmp($a['username'], $b['username']));
+    out(['users' => array_slice(array_map(fn($u) => ['id' => $u['id'], 'username' => $u['username'], 'display' => $u['display']], $rows), 0, 12)]);
+}
 if ($action === 'get') {
     $id = $_GET['id'] ?? ''; if (!valid_id($id)) fail('Ogiltigt id.');
     $g = read_game($id); if (!$g) fail('Spelet finns inte.', 404);
@@ -240,10 +253,12 @@ if ($action === 'publish') {
     $map['author'] = $me['username'];
     $id = $in['id'] ?? null; $token = (string)($in['token'] ?? '');
     $now = time(); $created = $now;
-    if ($id !== null && $id !== '') {                       // uppdatera befintligt spel (alla inloggade kan redigera – kollaborativt)
+    if ($id !== null && $id !== '') {                       // uppdatera befintligt spel – BARA ägaren får redigera
         if (!valid_id($id)) fail('Ogiltigt id.');
         $old = read_game($id);
         if (!$old) fail('Spelet finns inte längre.', 404);
+        if (!gm_is_owner($old, $meId) && !((int)($old['ownerId'] ?? 0) === 0 && $meId === 1000000001))
+            fail('You do not own this game – only the owner can edit it.', 403);
         $created = $old['created'] ?? $now;
         $ownerId = (int)($old['ownerId'] ?? 0) ?: $meId;    // originalets ägare behålls
     } else {                                                // nytt spel
@@ -279,7 +294,7 @@ if ($action === 'delete') {
     out(['ok' => true]);
 }
 
-if ($action === 'avatar_item_save') {           // skapa/uppdatera artikel: nya artiklar bara skaparkontot (uid 1000000001), befintliga kan alla inloggade redigera
+if ($action === 'avatar_item_save') {           // skapa artikel: bara skaparkontot (uid 1000000001). Uppdatera: bara artikelns skapare.
     if (!$me) fail('Please log in first.', 401);
     $in = read_body();
     $isEdit = (int)($in['item']['id'] ?? 0) !== 0;
@@ -293,6 +308,7 @@ if ($action === 'avatar_item_save') {           // skapa/uppdatera artikel: nya 
         if ($id) {
             $old = $db['items'][(string)$id] ?? null;
             if (!$old) return ['err' => 'Artikeln finns inte.', 'code' => 404];
+            if ((int)($old['creator'] ?? 0) !== (int)$me['id']) return ['err' => 'You do not own this item – only its creator can edit it.', 'code' => 403];
             $db['items'][(string)$id] = $old + $fields + ['updated' => $now];
         } else {
             $id = (int)$db['next']++;

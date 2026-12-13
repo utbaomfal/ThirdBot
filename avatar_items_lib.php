@@ -126,15 +126,18 @@ function avi_clean($in) {
     }
     if (!$parts) { $c = avi_clean_part($in); if (!$c) return null; $parts[] = $c; }   // bakåtkompatibilitet
     $first = $parts[0];
+    // Bild (texture) på kläder: data-URL (png/jpeg/webp), max ~150 kB. Tom sträng = ingen bild.
+    $img = isset($in['img']) && is_string($in['img']) ? $in['img'] : '';
+    if (!(strpos($img, 'data:image/png;base64,') === 0 || strpos($img, 'data:image/jpeg;base64,') === 0 || strpos($img, 'data:image/webp;base64,') === 0) || strlen($img) > 150000) $img = '';
     return [
-        'name' => $name, 'cat' => $cat, 'joint' => $joint, 'parts' => $parts,
+        'name' => $name, 'cat' => $cat, 'joint' => $joint, 'parts' => $parts, 'img' => $img,
         'shape' => $first['shape'], 'color' => $first['color'],            // toppnivå = första part (bakåtkompatibelt)
         'pos' => $first['pos'], 'rot' => $first['rot'], 'size' => $first['size'],
     ];
 }
 function avi_public($it) {
     return ['id' => (int)$it['id'], 'name' => $it['name'], 'cat' => $it['cat'],
-        'joint' => $it['joint'], 'parts' => $it['parts'] ?? [],
+        'joint' => $it['joint'], 'parts' => $it['parts'] ?? [], 'img' => (string)($it['img'] ?? ''),
         'shape' => $it['shape'], 'color' => $it['color'], 'pos' => $it['pos'], 'rot' => $it['rot'], 'size' => $it['size'],
         'creator' => (int)$it['creator']];
 }

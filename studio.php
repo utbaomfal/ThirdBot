@@ -141,7 +141,7 @@ body.running #hint,body.running #guiBox{display:none}
     <div class="usr" id="h-user"></div></aside>
   <main>
     <section id="h-mine"><h2>My Creations</h2><p class="s">Games you have published. Click one to open it in Studio.</p><div id="mgrid" class="tgrid"></div></section>
-    <section id="h-all" hidden><h2>All Games</h2><p class="s">Every published game can be opened and edited here - Studio editing is collaborative, like Team Create.</p><div id="agrid" class="tgrid"></div></section>
+    <section id="h-all" hidden><h2>All Games</h2><p class="s">Browse every published game here. Only the game owner can edit it – open your own games under Mine.</p><div id="agrid" class="tgrid"></div></section>
     <section id="h-new" hidden><h2>New game</h2><p class="s">Pick a template to start from. A new game has to be published once to be saved online.</p><div id="tgrid" class="tgrid"></div></section>
   </main>
   <button class="x" id="h-close" title="Close" hidden>✕</button>

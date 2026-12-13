@@ -79,18 +79,29 @@ function wedgeGeo(sx, sy, sz) {
   g.computeVertexNormals();
   return g;
 }
+// Geometry-cache: alla klädelager/artiklar med samma form+storlek delar EN geometry (största vinsten –
+// tidigare skapades en ny BufferGeometry per mesh per avatar).
+const geoCache2 = new Map();
+function partGeo(shape, s) {
+  const k = shape + '|' + s.join(',');
+  let g = geoCache2.get(k);
+  if (!g) {
+    if (shape === 'cylinder') g = new THREE.CylinderGeometry(s[0] / 2, s[0] / 2, s[1], 14);
+    else if (shape === 'ball') g = new THREE.SphereGeometry(Math.max(s[0], s[1], s[2]) / 2, 14, 10);
+    else if (shape === 'wedge') g = wedgeGeo(s[0], s[1], s[2]);
+    else g = new THREE.BoxGeometry(s[0], s[1], s[2]);
+    g.userData = { shared: true };
+    geoCache2.set(k, g);
+  }
+  return g;
+}
 export function itemMesh(def) {
   const s = def.size || [1, 1, 1];
   let obj;
   if (PARTICLE[def.shape]) {
     obj = particleObj(def, s);                                  // partikelemitters: GPU-drivna THREE.Points
   } else {
-    let g;
-    if (def.shape === 'cylinder') g = new THREE.CylinderGeometry(s[0] / 2, s[0] / 2, s[1], 14);
-    else if (def.shape === 'ball') g = new THREE.SphereGeometry(Math.max(s[0], s[1], s[2]) / 2, 14, 10);
-    else if (def.shape === 'wedge') g = wedgeGeo(s[0], s[1], s[2]);
-    else g = new THREE.BoxGeometry(s[0], s[1], s[2]);
-    obj = new THREE.Mesh(g, mat(def.color || '#ffffff'));
+    obj = new THREE.Mesh(partGeo(def.shape, s), mat(def.color || '#ffffff'));
     obj.castShadow = obj.receiveShadow = true;
   }
   const p = def.pos || [0, 0, 0], r = def.rot || [0, 0, 0];
@@ -172,7 +183,7 @@ function particleObj(def, s) {
 export function disposeItem(m) {
   if (m.parent) m.parent.remove(m);
   m.traverse(o => {
-    if (o.geometry) o.geometry.dispose();
+    if (o.geometry && !(o.geometry.userData && o.geometry.userData.shared)) o.geometry.dispose();   // cachade geometrier delas – disposas aldrig
     if (o.material && o.material.isShaderMaterial) o.material.dispose();   // partiklar: egna material, måste disposas
   });
 }
@@ -181,14 +192,92 @@ export function disposeItem(m) {
 export const itemParts = def => (def && Array.isArray(def.parts) && def.parts.length ? def.parts : [def]);
 // Bygg en hel artikel som grupp (fristående preview, t.ex. marketplace): en mesh per part,
 // förskjuten med led-pivoten så att alla kroppsdelar hamnar rätt i förhållande till varandra.
-export function itemGroup(def) {
+// ---------- prestanda: sammanslagna meshar (1 draw call per plagg) + bild-texturer ----------
+// Alla parts i en (joint, bild)-grupp slås ihop till EN mesh: färg bakas in som vertexfärger,
+// geometrier cachas och delas mellan alla avatars. En klädnad med 9 delar => 1–3 meshar istället
+// för 9, och inga geometrier allokeras om när spelare går in i spelet.
+const texCache = new Map(), texMatCache = new Map();
+function texFor(key) {
+  let t = texCache.get(key);
+  if (!t) {
+    t = new THREE.Texture();
+    const im = new Image();
+    im.onload = () => { t.image = im; t.needsUpdate = true; };
+    im.src = key;
+    t.magFilter = t.minFilter = THREE.LinearFilter; t.generateMipmaps = false;
+    texCache.set(key, t);
+  }
+  return t;
+}
+function texMat(img) {
+  let m = texMatCache.get(img);
+  if (!m) texMatCache.set(img, m = new THREE.MeshLambertMaterial({ map: texFor(img) }));
+  return m;
+}
+let _vcMat = null;
+const vertexMat = () => _vcMat || (_vcMat = new THREE.MeshLambertMaterial({ vertexColors: true }));
+const mergeCache = new Map();
+function buildJointMeshes(parts, defImg, piv) {
+  const buckets = new Map();
+  for (const p of parts) {
+    const img = (p.img || defImg || '') && !(PARTICLE[p.shape]) ? (p.img || defImg || '') : '';
+    if (PARTICLE[p.shape]) { if (!buckets.has('#p')) buckets.set('#p', []); buckets.get('#p').push(p); continue; }
+    if (!buckets.has(img)) buckets.set(img, []);
+    buckets.get(img).push(p);
+  }
   const g = new THREE.Group();
-  for (const p of itemParts(def)) {
-    const m = itemMesh(p);
-    const pv = JOINT_PIV[partJoint(def, p)] || [0, 0, 0];
-    m.position.x += pv[0]; m.position.y += pv[1]; m.position.z += pv[2];
+  for (const [img, ps] of buckets) {
+    if (img === '#p') { for (const p of ps) g.add(itemMesh(p)); continue; }   // partikelemitters: egna objekt
+    const sig = img + '#' + piv.join(',') + '#' + ps.map(p => [p.shape, (p.size || [1,1,1]).join(','), (p.pos || [0,0,0]).join(','), (p.rot || [0,0,0]).join(','), p.color || '#ffffff', p.joint || ''].join('~')).join('|');
+    let geo = mergeCache.get(sig);
+    if (!geo) {
+      const pos = [], nor = [], col = [], uv = [];
+      const e = new THREE.Euler(), q = new THREE.Quaternion(), v = new THREE.Vector3(), nn = new THREE.Vector3(), c = new THREE.Color();
+      for (const p of ps) {
+        const s = p.size || [1, 1, 1];
+        const base = partGeo(p.shape, s), src = base.toNonIndexed();
+        const P = src.attributes.position, N = src.attributes.normal, U = src.attributes.uv;
+        const pr = p.pos || [0, 0, 0], rr = p.rot || [0, 0, 0];
+        e.set(rr[0] * D, rr[1] * D, rr[2] * D); q.setFromEuler(e);
+        c.set(p.color || '#ffffff');
+        for (let i = 0; i < P.count; i++) {
+          v.set(P.getX(i), P.getY(i), P.getZ(i)).applyQuaternion(q);
+          pos.push(v.x + pr[0] + piv[0], v.y + pr[1] + piv[1], v.z + pr[2] + piv[2]);
+          nn.set(N.getX(i), N.getY(i), N.getZ(i)).applyQuaternion(q);
+          nor.push(nn.x, nn.y, nn.z);
+          col.push(c.r, c.g, c.b);
+          uv.push(U ? U.getX(i) : 0.5, U ? U.getY(i) : 0.5);
+        }
+        if (src !== base) src.dispose();
+      }
+      geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      geo.userData = { shared: true };
+      mergeCache.set(sig, geo);
+    }
+    const m = new THREE.Mesh(geo, img ? texMat(img) : vertexMat());
+    m.castShadow = m.receiveShadow = true;
+    m.userData.isItem = true;
     g.add(m);
   }
+  g.userData.isItem = true;
+  return g;
+}
+
+// Bygg en hel artikel som grupp (fristående preview, t.ex. marketplace): en sammanslagen mesh per
+// joint+bild, förskjuten med led-pivoten så att alla kroppsdelar hamnar rätt i förhållande till varandra.
+export function itemGroup(def) {
+  const byJ = new Map();
+  for (const p of itemParts(def)) {
+    const j = partJoint(def, p);
+    if (!byJ.has(j)) byJ.set(j, []);
+    byJ.get(j).push(p);
+  }
+  const g = new THREE.Group();
+  for (const [joint, parts] of byJ) g.add(buildJointMeshes(parts, def.img || '', JOINT_PIV[joint] || [0, 0, 0]));
   g.userData.isItem = true;
   return g;
 }
@@ -209,8 +298,7 @@ export function attachDefs(av, defs) {
     }
     for (const [joint, parts] of byJ) {
       const host = u[joint] || av;
-      const g = new THREE.Group();
-      for (const p of parts) g.add(itemMesh(p));
+      const g = buildJointMeshes(parts, def.img || '', [0, 0, 0]);
       host.add(g);
       u.items.push(g);
     }

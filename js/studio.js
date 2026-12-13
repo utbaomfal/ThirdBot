@@ -1330,7 +1330,9 @@ async function start() {
   if (edit && /^(?:[a-f0-9]{8}|[0-9]{10})$/.test(edit)) {
     try {
       const j = await (await fetch('api.php?action=get&id=' + edit, { cache: 'no-store' })).json();
-      if (j.map) { loadMap(j.map, USER ? edit : null); loaded = true; if (!USER) toast('Log in to publish changes – any logged-in player can edit this game.', 5000); else if (!j.isOwner) toast('Collaborative editing: your changes update this game for everyone.', 5000); }
+      const canEdit = j.isOwner || (j.legacy && USER && +USER.id === 1000000001);   // bara ägaren får redigera
+      if (j.map && canEdit) { loadMap(j.map, USER ? edit : null); loaded = true; }
+      else if (j.map) toast('Only the game owner can edit this game.', 5000);
       else toast(j.error || 'Could not open that game.', 4000);
     } catch (e) { toast('Could not open that game.', 4000); }
   }
