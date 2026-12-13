@@ -585,7 +585,7 @@ export function createRbx(ctx) {
     const as = n.__w && n.__w.sigs.get('AncestryChanged'); if (as) as.fire(wrap(n), par ? wrap(par) : undefined);
   }
   function treeChanged(n, oldP, newP) {
-    touchCache = null;
+    touchCache = touchActive = null;
     const cats = new Set(); (function go(x) { const c = SCHEMA.classes[x.cls]; cats.add(x.cls); if (c) cats.add(c.cat); for (const k of x.c) go(k); })(n);
     const inRoot = (p, r) => { for (let a = p; a; a = a.__par) if (a === r) return true; return false; };
     const touchesWs = inRoot(oldP, wsN) || inRoot(newP, wsN), touchesSg = inRoot(oldP, sgN) || inRoot(newP, sgN);
@@ -598,7 +598,7 @@ export function createRbx(ctx) {
     for (const c of n.c.slice()) destroyNode(c);
     const s = n.__w && n.__w.sigs.get('Destroying'); if (s) s.fire();
     if (n.__par) { const old = n.__par; const i = old.c.indexOf(n); if (i >= 0) old.c.splice(i, 1); setParentLink(n, null); treeChanged(n, old, null); if (old.__w) { const cs = old.__w.sigs.get('ChildRemoved'); if (cs) cs.fire(wrap(n)); } }
-    touchCache = null;
+    touchCache = touchActive = null;
     n.destroyed = true; if (n.audio) n.audio.pause();
     if (n.__w) { for (const sig of n.__w.sigs.values()) { sig.conns.length = 0; sig.waiters.length = 0; } }
     if ((n.cls === 'LocalScript' || n.cls === 'Script') && n.threads) for (const t of n.threads) t.status = 'dead';
@@ -639,7 +639,7 @@ export function createRbx(ctx) {
     constructor(n) { super(); this.n = n; this.sigs = new Map(); this.psigs = null; }
     get ltypeof() { return 'Instance'; }
     ltostr() { return this.n.name; }
-    sig(k) { let s = this.sigs.get(k); if (!s) { s = new Signal(rbx, k); this.sigs.set(k, s); } return s; }
+    sig(k) { let s = this.sigs.get(k); if (!s) { s = new Signal(rbx, k); this.sigs.set(k, s); if (k === 'Touched' || k === 'TouchEnded') { this.n._tsig = true; touchSigDirty = true; } } return s; }
     lget(k) {
       const n = this.n;
       if (n.destroyed && k !== 'Name' && k !== 'ClassName' && k !== 'Parent') { /* tillåt läsning */ }
@@ -1024,14 +1024,25 @@ export function createRbx(ctx) {
   // Optimerat: flata listan av delar cachas (byggs om naer traet aendras via treeChanged/rescan)
   // istaellet foer att rekursivt ga igenom hela Workspace varje frame.
   const touching = new Set();
-  let touchCache = null;
+  let touchCache = null, touchActive = null, touchSigDirty = true;
   const touchList = () => { if (!touchCache) { touchCache = []; walk(map.workspace, n => { if (isPartCls(n.cls)) touchCache.push(n); }); } return touchCache; };
+  // bara delar med touch-intresse (Touched/TouchEnded-signal skapad eller redan vidrörda) testas per frame –
+  // en karta med 1500 delar utan touch-skript => ~0 iterationer istället för 1500.
+  const touchActiveList = () => {
+    if (!touchActive || touchSigDirty) {
+      touchActive = []; const list = touchList();
+      for (let i = 0; i < list.length; i++) { const n = list[i]; if (n._tsig || touching.has(n)) touchActive.push(n); }
+      touchSigDirty = false;
+    }
+    return touchActive;
+  };
   function touchCheck() {
     const b = ctx.body, R = ctx.R, H = ctx.H; const hrp = wrap(hrpNode);
-    const test = n => { if (!n.__w) return; const ts = n.__w.sigs.get('Touched'), te = n.__w.sigs.get('TouchEnded'); if (!(ts && ts.active) && !(te && te.active) && !touching.has(n)) return; if (n.p.CanTouch === false) return; const P = n.p.Position, S = n.p.Size;
+    const test = n => { if (!n.__w) return; if (!n._tsig && !touching.has(n)) return;   // flagga satt nar Touched/TouchEnded-signal skapats => 1500 delar utan touch-skript hoppar over pa en jamforelse
+      const ts = n.__w.sigs.get('Touched'), te = n.__w.sigs.get('TouchEnded'); if (!(ts && ts.active) && !(te && te.active) && !touching.has(n)) return; if (n.p.CanTouch === false) return; const P = n.p.Position, S = n.p.Size;
       const hit = b.x + R > P[0] - S[0] / 2 && b.x - R < P[0] + S[0] / 2 && b.z + R > P[2] - S[2] / 2 && b.z - R < P[2] + S[2] / 2 && b.y + H > P[1] - S[1] / 2 - 0.02 && b.y < P[1] + S[1] / 2 + 0.05;
       if (hit && !touching.has(n)) { touching.add(n); if (ts) ts.fire(hrp); } else if (!hit && touching.has(n)) { touching.delete(n); if (te) te.fire(hrp); } };
-    const list = touchList();
+    const list = touchActiveList();
     for (let i = 0; i < list.length; i++) test(list[i]);
   }
 
@@ -1104,7 +1115,7 @@ export function createRbx(ctx) {
   let known = new Set();
   const allNodes = () => { const s = new Set(); for (const k of ROOT_KEYS) walk(map[k], x => s.add(x)); return s; };
   rbx.rescan = () => {
-    touchCache = null;
+    touchCache = touchActive = null;
     linkTree(map.workspace, wsN); linkTree(map.startergui, sgN); linkTree(map.serverscriptservice, sssN); linkTree(map.replicatedstorage, rsN); linkTree(map.serverstorage, ssN);
     const now = allNodes();
     for (const n of known) if (!now.has(n)) { n.destroyed = true; if (n.threads) for (const t of n.threads) t.status = 'dead'; if (n.audio) n.audio.pause(); }

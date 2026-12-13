@@ -60,11 +60,12 @@ export function createPhysics(cfg, colliders, characters) {
   // vattenkolliderrna precachas och collision group-kollen cachas per kollider (ogiltigförklaras när
   // matrisen ändras – se CG.version).
   const CELL = 16, grid = new Map();
-  let gridLen = -1, gridTick = 0, nearStamp = 0, nearOut = [];
+  let gridLen = -1, gridDirty = true, nearStamp = 0, nearOut = [];
   let waterCols = [];
-  const cKey = (cx, cz) => cx + ',' + cz;
+  // numerisk cellnyckel: ingen strängallokering per cell per near()-anrop (strängar i Map = GC-lag)
+  const cKey = (cx, cz) => (cx + 1024) * 4096 + (cz + 1024);
   function rebuildGrid() {
-    grid.clear(); gridLen = colliders.length;
+    grid.clear(); gridLen = colliders.length; gridDirty = false;
     waterCols = [];
     for (const c of colliders) {
       if (c.water !== undefined) waterCols.push(c);
@@ -77,7 +78,9 @@ export function createPhysics(cfg, colliders, characters) {
   const sqrt2 = (a, b) => Math.sqrt(a * a + b * b);   // Math.hypot utan vararg-dukning (heta vaegar)
 
   function near(x, z, rad) {              // kolliderare nära (x, z) inom rad (återanvänder samma lista –
-    if (gridLen !== colliders.length || (gridTick++ & 63) === 0) rebuildGrid();   //  anropa inte near igen förrän loopen är klar)
+    // Bygg om BARA när kolliderlistan ändrats (längd eller invalidate()) – ALDRIG periodiskt:
+    // den gamla koden byggde om hela gridet var 64:e anrop (= var några frames) = 35 % av all CPU.
+    if (gridDirty || gridLen !== colliders.length) rebuildGrid();   //  anropa inte near igen förrän loopen är klar)
     nearOut.length = 0;
     const st = ++nearStamp;
     const x0 = Math.floor((x - rad) / CELL), x1 = Math.floor((x + rad) / CELL), z0 = Math.floor((z - rad) / CELL), z1 = Math.floor((z + rad) / CELL);
@@ -309,5 +312,7 @@ export function createPhysics(cfg, colliders, characters) {
     }
   }
 
-  return { body, spawn, step, resolveLimbs, waterAt, groups: CG };
+  // invalidate(): kalla när en kolliderare flyttats/ändrats på plats (Object.assign) så gridet
+  // inte härdar gamla celler. push/splice i listan upptäcks automatiskt via längd-kollen.
+  return { body, spawn, step, resolveLimbs, waterAt, invalidate: () => { gridDirty = true; }, groups: CG };
 }

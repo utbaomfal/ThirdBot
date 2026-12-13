@@ -253,7 +253,7 @@ function partChanged(n) {
   const old = mapRuntime.collOf.get(n);
   if (n.canCollide) {
     const c = colliderOf(n);
-    if (old) { delete old.hf; Object.assign(old, c); } else { mapRuntime.collOf.set(n, c); colliders.push(c); }
+    if (old) { delete old.hf; Object.assign(old, c); physics.invalidate(); } else { mapRuntime.collOf.set(n, c); colliders.push(c); }
   } else if (old) { const i = colliders.indexOf(old); if (i >= 0) colliders.splice(i, 1); mapRuntime.collOf.delete(n); }
 }
 function syncWorld() {

@@ -643,29 +643,51 @@ export function createWorldGuis(layer, entries, meshOf, opts = {}) {
     for (const c of e.inst.c) createGui(c, box, ctx, e.inst);
     items.push({ ...e, box, ctx });
   }
+  // Optimerat: camBasis (trig + 3 arrayer) beräknas EN gång per frame istället för per projektion,
+  // projektion/oklusion är allokeringfria (scratches) – gamla koden allokerade ~10 arrayer/objekt
+  // PER GUI PER frame (GC-lag).
+  const _pr = { x: 0, y: 0, z: 0 }, _off = [0, 0, 0], _pos = [0, 0, 0], _sz = [0, 0, 0];
   function update(cam, vw, vh) {
+    const cb = camBasis(cam), cf = cb.f, cr = cb.r, cu = cb.u, cpos = cam.pos;
+    const th = Math.tan(cam.fov * Math.PI / 360), asp = vw / vh, kPx = (vh / 2) / th;
+    const proj = (px, py, pz) => {          // allokeringfri projektion (svar i _pr, gäller tills nästa anrop)
+      const vx = px - cpos[0], vy = py - cpos[1], vz = pz - cpos[2];
+      const z = vx * cf[0] + vy * cf[1] + vz * cf[2];
+      if (z < 0.05) return null;
+      _pr.x = ((vx * cr[0] + vy * cr[1] + vz * cr[2]) / (z * th * asp) * 0.5 + 0.5) * vw;
+      _pr.y = ((-(vx * cu[0] + vy * cu[1] + vz * cu[2])) / (z * th) * 0.5 + 0.5) * vh;
+      _pr.z = z; return _pr;
+    };
+    const occ = (always, tx, ty, tz, part) => {     // samma sak som gamla hid(), utan stängning per GUI
+      if (always || !opts.occluded) return false;
+      _off[0] = tx; _off[1] = ty; _off[2] = tz;
+      return opts.occluded(cpos, _off, part);
+    };
     for (const it of items) {
-      const p = it.part, g = it.inst.p, m = meshOf && meshOf.get(p), pos = m ? [m.position.x, m.position.y, m.position.z] : [p.x, p.y, p.z], bs = it.box.style;
+      const p = it.part, g = it.inst.p, m = meshOf && meshOf.get(p), bs = it.box.style;
       if (!g.Enabled) { bs.display = 'none'; continue; }
-      const hid = target => { if (!g.AlwaysOnTop && opts.occluded && opts.occluded(cam.pos, target, p)) { bs.display = 'none'; return true; } return false; };
+      _pos[0] = m ? m.position.x : p.x; _pos[1] = m ? m.position.y : p.y; _pos[2] = m ? m.position.z : p.z;
+      const pos = _pos;
       if (it.inst.cls === 'BillboardGui') {
-        const sp = project(cam, V.add(pos, g.StudsOffset), vw, vh);
-        const dist = sp ? V.len(V.sub(pos, cam.pos)) : 0;
-        if (!sp || (g.MaxDistance > 0 && dist > g.MaxDistance)) { bs.display = 'none'; continue; }
-        const k = (vh / 2) / Math.tan(cam.fov * Math.PI / 360);
+        const ox = pos[0] + g.StudsOffset[0], oy = pos[1] + g.StudsOffset[1], oz = pos[2] + g.StudsOffset[2];
+        const sp = proj(ox, oy, oz);
+        if (!sp) { bs.display = 'none'; continue; }
+        if (g.MaxDistance > 0) { const ddx = pos[0] - cpos[0], ddy = pos[1] - cpos[1], ddz = pos[2] - cpos[2]; if (Math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz) > g.MaxDistance) { bs.display = 'none'; continue; } }
         const far = g.ScaleWithDistance !== false;       // på: pixelstorleken gäller på ReferenceDistance och krymper/växer med avståndet
-        const pps = k / (far ? Math.max(1, g.ReferenceDistance || 40) : sp.z), W = g.Size[0] * pps + g.Size[1], H = g.Size[2] * pps + g.Size[3];
+        const pps = kPx / (far ? Math.max(1, g.ReferenceDistance || 40) : sp.z), W = g.Size[0] * pps + g.Size[1], H = g.Size[2] * pps + g.Size[3];
         const f = far ? Math.max(0.03, Math.min(6, (g.ReferenceDistance || 40) / Math.max(0.5, sp.z))) : 1;
-        if (hid(V.add(pos, g.StudsOffset))) continue;
+        if (occ(g.AlwaysOnTop, ox, oy, oz, p)) continue;
         bs.display = 'block'; bs.width = W + 'px'; bs.height = H + 'px'; bs.transform = `translate(${sp.x - W * f / 2}px,${sp.y - H * f / 2}px) scale(${f})`;
       } else {
-        const q = faceQuad(g.Face, pos, [p.sx, p.sy, p.sz]);
-        if (V.dot(q.normal, V.sub(cam.pos, q.center)) <= 0) { bs.display = 'none'; continue; }     // baksidan syns inte
-        if (hid(q.center)) continue;
-        const pts = q.corners.map(c => project(cam, c, vw, vh));
+        _sz[0] = p.sx; _sz[1] = p.sy; _sz[2] = p.sz;
+        const q = faceQuad(g.Face, pos, _sz);
+        const vx = cpos[0] - q.center[0], vy = cpos[1] - q.center[1], vz = cpos[2] - q.center[2];
+        if (q.normal[0] * vx + q.normal[1] * vy + q.normal[2] * vz <= 0) { bs.display = 'none'; continue; }     // baksidan syns inte
+        if (occ(g.AlwaysOnTop, q.center[0], q.center[1], q.center[2], p)) continue;
+        const pts = q.corners.map(c => { const s = proj(c[0], c[1], c[2]); return s ? [s.x, s.y] : null; });
         if (pts.some(x => !x)) { bs.display = 'none'; continue; }
         const W = Math.max(1, q.w * g.PixelsPerStud), H = Math.max(1, q.h * g.PixelsPerStud);
-        const Hm = solveHomography([[0, 0], [W, 0], [W, H], [0, H]], pts.map(x => [x.x, x.y]));
+        const Hm = solveHomography([[0, 0], [W, 0], [W, H], [0, H]], pts);
         if (!Hm) { bs.display = 'none'; continue; }
         bs.display = 'block'; bs.width = W + 'px'; bs.height = H + 'px';
         bs.transform = `matrix3d(${Hm[0][0]},${Hm[1][0]},0,${Hm[2][0]},${Hm[0][1]},${Hm[1][1]},0,${Hm[2][1]},0,0,1,0,${Hm[0][2]},${Hm[1][2]},0,1)`;
