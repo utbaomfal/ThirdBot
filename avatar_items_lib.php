@@ -105,6 +105,7 @@ function avi_clean_part($p) {
     $color = (is_string($p['color'] ?? '') && preg_match('/^#[0-9a-fA-F]{6}$/', $p['color'])) ? strtolower($p['color']) : '#ffffff';
     return [
         'shape' => $shape, 'color' => $color,
+        'joint' => in_array($p['joint'] ?? '', AVI_JOINTS, true) ? $p['joint'] : '',   // per-part attach: tom = artikelns joint (klader kan spanna over flera kroppsdelar)
         'pos'  => avi_vec3($p['pos'] ?? null, -10, 12, [0, 0, 0]),   // huvudets topp ligger pa y ~5.1: utrymme for hattar/har ovanfor huvudet
         'rot'  => avi_vec3($p['rot'] ?? null, -180, 180, [0, 0, 0]),
         'size' => avi_vec3($p['size'] ?? null, 0.05, 6, [1, 1, 1]),

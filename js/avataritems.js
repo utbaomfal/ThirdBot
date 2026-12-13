@@ -7,6 +7,11 @@ import { mat } from './character.js';
 export const CATS = ['tshirt', 'shirt', 'pants', 'hat', 'hair', 'glasses', 'accessory'];
 export const SHAPES = ['box', 'cylinder', 'ball', 'wedge', 'fire', 'sparkle', 'smoke'];
 export const JOINTS = ['head', 'torso', 'armL', 'armR', 'legL', 'legR'];
+// Led-pivot i root-lokalt system (från rig.js) – används av fristående previews (marketplace) så att
+// klädelar som är fästa vid armar/ben hamnar rätt även utan en rigg.
+export const JOINT_PIV = { head: [0, 0, 0], torso: [0, 0, 0], armL: [1.5, 4, 0], armR: [-1.5, 4, 0], legL: [0.5, 2, 0], legR: [-0.5, 2, 0] };
+// En parts effektiva joint: part.joint vinner, annars artikelns joint (bakåtkompatibelt).
+export const partJoint = (def, p) => (p && JOINTS.includes(p.joint) ? p.joint : JOINTS.includes(def.joint) ? def.joint : 'torso');
 const CAT_LABEL = { tshirt: 'T-Shirt', shirt: 'Shirt', pants: 'Pants', hat: 'Hat', hair: 'Hair', glasses: 'Glasses', accessory: 'Accessory' };
 export const catLabel = c => CAT_LABEL[c] || c;
 
@@ -174,10 +179,16 @@ export function disposeItem(m) {
 // Parts i en artikel: nya artiklar har parts[] (flera delar, som en Roblox-modell);
 // gamla enpartsartiklar har formen på toppnivå.
 export const itemParts = def => (def && Array.isArray(def.parts) && def.parts.length ? def.parts : [def]);
-// Bygg en hel artikel som grupp: en mesh per part, alla i ledens lokala system.
+// Bygg en hel artikel som grupp (fristående preview, t.ex. marketplace): en mesh per part,
+// förskjuten med led-pivoten så att alla kroppsdelar hamnar rätt i förhållande till varandra.
 export function itemGroup(def) {
   const g = new THREE.Group();
-  for (const p of itemParts(def)) g.add(itemMesh(p));
+  for (const p of itemParts(def)) {
+    const m = itemMesh(p);
+    const pv = JOINT_PIV[partJoint(def, p)] || [0, 0, 0];
+    m.position.x += pv[0]; m.position.y += pv[1]; m.position.z += pv[2];
+    g.add(m);
+  }
   g.userData.isItem = true;
   return g;
 }
@@ -190,11 +201,19 @@ export function attachDefs(av, defs) {
   for (const m of u.items || []) disposeItem(m);
   u.items = [];
   for (const def of defs) {
-    const joint = JOINTS.includes(def.joint) ? def.joint : 'torso';
-    const host = u[joint] || av;
-    const g = itemGroup(def);
-    host.add(g);
-    u.items.push(g);
+    const byJ = new Map();
+    for (const p of itemParts(def)) {
+      const j = partJoint(def, p);
+      if (!byJ.has(j)) byJ.set(j, []);
+      byJ.get(j).push(p);
+    }
+    for (const [joint, parts] of byJ) {
+      const host = u[joint] || av;
+      const g = new THREE.Group();
+      for (const p of parts) g.add(itemMesh(p));
+      host.add(g);
+      u.items.push(g);
+    }
   }
 }
 // Utrustning från nätverk/konto: slår upp id:n i katalogen (cachad) och fäster. Idempotent per avatar+id-lista.

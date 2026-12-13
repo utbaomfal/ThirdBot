@@ -84,6 +84,12 @@ site_head('Creator', $me, '<style>
         <button class="btn g sm" data-add="sparkle">+ Sparkles</button>
         <button class="btn g sm" data-add="smoke">+ Smoke</button>
       </div>
+      <div class="addrow">
+        <span class="pl" style="margin:0">Auto-fit:</span>
+        <button class="btn g sm" data-tpl="tshirt">T-Shirt</button>
+        <button class="btn g sm" data-tpl="shirt">Shirt</button>
+        <button class="btn g sm" data-tpl="pants">Pants</button>
+      </div>
     </div>
     <div class="stage" id="stage">
       <div class="jt" id="jointtag"></div>
@@ -92,6 +98,7 @@ site_head('Creator', $me, '<style>
     <div class="props">
       <h3>Properties <span class="pill" id="selname">Part1</span></h3>
       <div class="frow"><label>Shape</label><select id="pshape"></select><input type="color" id="pcolor" value="#ffffff"></div>
+      <div class="frow"><label>Attach to</label><select id="pjoint"></select></div>
       <span class="pl">Position</span>
       <div class="prow"><span></span><span>X</span><span>Y</span><span>Z</span></div>
       <div class="prow"><span></span><input id="px" type="number" step="0.05"><input id="py" type="number" step="0.05"><input id="pz" type="number" step="0.05"></div>
@@ -111,7 +118,7 @@ const CFG = <?= json_encode(['character' => $cfg['character'], 'animation' => $c
 const CAN_CREATE = <?= $canCreate ? 'true' : 'false' ?>;   // nya artiklar: bara skaparkontot
 const $ = i => document.getElementById(i);
 const THREE = window.THREE;
-const { SHAPES, JOINTS, catLabel, itemMesh, disposeItem, syncPartFromMesh, loadCatalog, withCatalog } = await import('./js/avataritems.js?v=<?= $ver ?>');
+const { SHAPES, JOINTS, JOINT_PIV, catLabel, itemMesh, disposeItem, syncPartFromMesh, loadCatalog, withCatalog } = await import('./js/avataritems.js?v=<?= $ver ?>');
 const { createCharacters } = await import('./js/character.js?v=<?= $ver ?>');
 const { RIG } = await import('./js/rig.js?v=<?= $ver ?>');
 
@@ -120,6 +127,7 @@ $('cat').value = 'hat';
 for (const v of JOINTS) $('joint').add(new Option(v, v));
 $('joint').value = 'head';
 for (const v of SHAPES) $('pshape').add(new Option(v, v));
+for (const v of JOINTS) $('pjoint').add(new Option(v, v));
 
 // ---------- 3D viewport: test rig + camera controls ----------
 const stage = $('stage'), W = stage.clientWidth || 640, H = stage.clientHeight || 620;
@@ -157,13 +165,21 @@ if (THREE.OrbitControls) {
   apply();
 }
 // ---------- editor state ----------
+// Kläd-mallar: färdiganpassade lager som täcker kroppsdelarna (som Roblox classic clothing).
+// Dimensionsmatchade mot riggen: torso 2x2x1 (y 2..4), armar/ben 1x2x1 (led-pivot i toppen).
+const CLOTH_TPL = {
+  tshirt: [['torso', [0, 3, 0], [2.12, 2.12, 1.12]], ['armL', [0, -0.55, 0], [1.12, 1.1, 1.12]], ['armR', [0, -0.55, 0], [1.12, 1.1, 1.12]]],
+  shirt: [['torso', [0, 3, 0], [2.12, 2.12, 1.12]], ['armL', [0, -1, 0], [1.12, 2.12, 1.12]], ['armR', [0, -1, 0], [1.12, 2.12, 1.12]]],
+  pants: [['torso', [0, 2.3, 0], [2.12, 0.66, 1.12]], ['legL', [0, -1, 0], [1.12, 2.12, 1.12]], ['legR', [0, -1, 0], [1.12, 2.12, 1.12]]],
+};
+const TPL_COLOR = { tshirt: '#e8e8e8', shirt: '#2a5fd0', pants: '#3a3f45' };
 const DEF_POS = { head: [0, 5.6, 0], torso: [0, 3, 1.2], armL: [0, -1, 0], armR: [0, -1, 0], legL: [0, -1, 0], legR: [0, -1, 0] };
 const FIELDS = [
   ['px', 'pos', 0, -12, 12], ['py', 'pos', 1, -10, 16], ['pz', 'pos', 2, -12, 12],
   ['rx', 'rot', 0, -180, 180], ['ry', 'rot', 1, -180, 180], ['rz', 'rot', 2, -180, 180],
   ['sx', 'size', 0, 0.05, 6], ['sy', 'size', 1, 0.05, 6], ['sz', 'size', 2, 0.05, 6],
 ];
-let cur = null, sel = 0, itemObj = null;
+let cur = null, sel = 0;
 const P0 = () => cur.parts[sel];
 const newPart = (shape, joint) => ({ shape, color: '#ffffff', pos: (DEF_POS[joint || (cur && cur.joint) || 'head']).slice(), rot: [0, 0, 0], size: [1, 1, 1] });
 
@@ -174,30 +190,45 @@ const selHl = new THREE.Box3Helper(selBox, 0xffd400); selHl.visible = false; sce
 const anchorBox = new THREE.Box3(new THREE.Vector3(), new THREE.Vector3(0.01, 0.01, 0.01));
 const anchor = new THREE.Box3Helper(anchorBox, 0x39c2ff); scene.add(anchor);
 const bodyOf = j => j === 'torso' ? rig.children[0] : j === 'head' ? rig.children[1] : (rig.userData[j] ? rig.userData[j].children[0] : null);
+const partJ = p => (p && JOINTS.includes(p.joint) ? p.joint : cur.joint);
 function updateAnchor() {
   rig.updateMatrixWorld(true);
-  const m = bodyOf(cur.joint);
+  const j = P0() ? partJ(P0()) : cur.joint;
+  const m = bodyOf(j);
   if (m) anchorBox.setFromObject(m);
-  $('jointtag').textContent = 'Attach: ' + cur.joint;
+  $('jointtag').textContent = 'Attach: ' + j;
 }
 
+let itemGroups = [];      // { g, host } – en grupp per joint (kläder spänner över flera kroppsdelar)
+let meshByPart = [];      // part-index -> mesh (raycast, gizmo, highlight)
 function refreshMeshes() {
-  if (itemObj) disposeItem(itemObj);
-  const host = rig.userData[cur.joint] || rig;
-  itemObj = new THREE.Group();
-  cur.parts.forEach((p, i) => { const m = itemMesh(p); m.userData.partIdx = i; itemObj.add(m); });
-  host.add(itemObj);
+  for (const { g } of itemGroups) disposeItem(g);
+  itemGroups = []; meshByPart = [];
+  const byJ = new Map();
+  cur.parts.forEach((p, i) => {
+    const j = partJ(p);
+    if (!byJ.has(j)) byJ.set(j, []);
+    byJ.get(j).push([p, i]);
+  });
+  for (const [j, list] of byJ) {
+    const host = rig.userData[j] || rig;
+    const g = new THREE.Group();
+    for (const [p, i] of list) { const m = itemMesh(p); m.userData.partIdx = i; g.add(m); meshByPart[i] = m; }
+    host.add(g);
+    itemGroups.push({ g, host });
+  }
 }
 function renderExplorer() {
   $('pcount').textContent = cur.parts.length + '/24';
   $('parts').innerHTML = cur.parts.map((p, i) =>
-    `<div class="pr ${i === sel ? 'on' : ''}" data-i="${i}"><span class="dot" style="background:${p.color}"></span>Part${i + 1}<em>${p.shape}</em></div>`).join('');
+    `<div class="pr ${i === sel ? 'on' : ''}" data-i="${i}"><span class="dot" style="background:${p.color}"></span>Part${i + 1}<em>${p.shape} · ${partJ(p)}</em></div>`).join('');
   $('parts').querySelectorAll('.pr').forEach(el => el.onclick = () => { sel = +el.dataset.i; renderExplorer(); renderProps(); });
 }
 function renderProps() {
   const p = P0(); if (!p) return;
   $('selname').textContent = 'Part' + (sel + 1);
   $('pshape').value = p.shape; $('pcolor').value = p.color;
+  $('pjoint').value = partJ(p);
   for (const [id, key, idx] of FIELDS) $(id).value = p[key][idx];
 }
 function rebuild() { refreshMeshes(); updateAnchor(); if (sel >= cur.parts.length) sel = cur.parts.length - 1; renderExplorer(); renderProps(); updateGizmo(); }
@@ -205,6 +236,7 @@ function rebuild() { refreshMeshes(); updateAnchor(); if (sel >= cur.parts.lengt
 // ---------- properties inputs ----------
 $('pshape').onchange = () => { P0().shape = $('pshape').value; rebuild(); };
 $('pcolor').oninput = () => { P0().color = $('pcolor').value; refreshMeshes(); renderExplorer(); };
+$('pjoint').onchange = () => { P0().joint = $('pjoint').value; rebuild(); };
 for (const [id, key, idx, lo, hi] of FIELDS) {
   const el = $(id);
   el.oninput = () => { const v = parseFloat(el.value); if (!isFinite(v)) return; P0()[key][idx] = Math.max(lo, Math.min(hi, v)); refreshMeshes(); };
@@ -226,7 +258,13 @@ $('del').onclick = () => {
   if (cur.parts.length <= 1) { msg('The item needs at least one part.', true); return; }
   cur.parts.splice(sel, 1); sel = 0; rebuild();
 };
-$('cat').onchange = () => { cur.cat = $('cat').value; };
+$('cat').onchange = () => {
+  cur.cat = $('cat').value;
+  if (CLOTH_TPL[cur.cat]) {
+    if (!cur.id) applyClothing(cur.cat);                       // ny artikel: klädmall direkt
+    else msg('Use the Auto-fit ' + catLabel(cur.cat) + ' button to replace the parts with a fitted template.');
+  }
+};
 $('joint').onchange = () => { cur.joint = $('joint').value; refreshMeshes(); updateAnchor(); };
 
 // ---------- click-select in the viewport (raycast) ----------
@@ -239,15 +277,28 @@ renderer.domElement.addEventListener('pointerup', e => {
   const r = renderer.domElement.getBoundingClientRect();
   ptr.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
   ray.setFromCamera(ptr, camera);
-  if (!itemObj || (tc && (tc.dragging || tc.axis))) return;
-  const hits = ray.intersectObjects(itemObj.children, false);
+  if (!meshByPart.length || (tc && (tc.dragging || tc.axis))) return;
+  const hits = ray.intersectObjects(meshByPart.filter(Boolean), false);
   if (hits.length) { sel = hits[0].object.userData.partIdx || 0; renderExplorer(); renderProps(); }
 });
+
+// ---------- klädmallar: auto-anpassade delar som täcker kroppen (T-Shirt / Shirt / Pants) ----------
+function applyClothing(kind) {
+  const tpl = CLOTH_TPL[kind]; if (!tpl || !cur) return;
+  cur.cat = kind; cur.joint = 'torso'; $('cat').value = kind;
+  cur.parts = tpl.map(([j, pos, size]) => ({ shape: 'box', color: TPL_COLOR[kind], joint: j, pos: pos.slice(), rot: [0, 0, 0], size: size.slice() }));
+  sel = 0; rebuild();
+  msg(catLabel(kind) + ' template applied - pick a color per part and publish.');
+}
+document.querySelectorAll('[data-tpl]').forEach(b => b.onclick = () => applyClothing(b.dataset.tpl));
 
 // ---------- publish / list ----------
 function msg(t, err) { const m = $('msg'); m.textContent = t; m.style.color = err ? '#e5636b' : '#4cc38a'; }
 function resetItem() {
-  cur = { id: 0, name: '', cat: $('cat').value, joint: $('joint').value, parts: [newPart('box')] };
+  const c = $('cat').value;
+  cur = { id: 0, name: '', cat: c, joint: CLOTH_TPL[c] ? 'torso' : $('joint').value, parts: [] };
+  if (CLOTH_TPL[c]) cur.parts = CLOTH_TPL[c].map(([j, pos, size]) => ({ shape: 'box', color: TPL_COLOR[c], joint: j, pos: pos.slice(), rot: [0, 0, 0], size: size.slice() }));
+  else cur.parts = [newPart('box')];
   sel = 0; $('name').value = ''; $('pub').textContent = 'Publish'; msg('');
   rebuild();
 }
@@ -295,7 +346,7 @@ if (THREE.TransformControls) {
   tc.setSize(0.8); tc.setSpace('local'); scene.add(tc);
   tc.addEventListener('dragging-changed', e => { if (controls) controls.enabled = !e.value; });
   tc.addEventListener('objectChange', () => {
-    const m = itemObj && itemObj.children[sel];
+    const m = meshByPart[sel];
     if (m) { syncPartFromMesh(P0(), m); renderProps(); }
   });
   document.querySelectorAll('[data-tc]').forEach(b => b.onclick = () => {
@@ -304,14 +355,14 @@ if (THREE.TransformControls) {
   });
 }
 function updateGizmo() {
-  const m = itemObj && itemObj.children[sel];
+  const m = meshByPart[sel];
   if (tc) { if (m) tc.attach(m); else tc.detach(); }
 }
 (function loop() {
   requestAnimationFrame(loop);
   if (document.hidden) return;
   if (controls) controls.update();
-  const m = itemObj && itemObj.children[sel];
+  const m = meshByPart[sel];
   if (m) { selBox.setFromObject(m); selHl.visible = true; } else selHl.visible = false;
   renderer.render(scene, camera);
 })();
