@@ -127,6 +127,16 @@ function sanitize_map($m) {
     ];
     $cg = isset($m['collisionGroups']) && is_array($m['collisionGroups']) ? array_slice($m['collisionGroups'], 0, 32) : [];
     $out['collisionGroups'] = array_values(array_unique(array_filter(array_map(fn($x) => text($x ?? '', 100), $cg))));
+    $rules = [];
+    if (isset($m['collisionRules']) && is_array($m['collisionRules'])) {
+        foreach (array_slice($m['collisionRules'], 0, 1024, true) as $rk => $rv) {
+            if (!is_string($rk) || substr_count($rk, '|') !== 1 || strlen($rk) < 3 || strlen($rk) > 201) continue;
+            [$ra, $rb] = explode('|', $rk, 2);
+            if ($ra === '' || $rb === '' || strlen($ra) > 100 || strlen($rb) > 100) continue;
+            $rules[$ra . '|' . $rb] = (bool)$rv;
+        }
+    }
+    $out['collisionRules'] = $rules;
     $used = []; $nid = 1;
     $fix = function (&$list) use (&$fix, &$used, &$nid) { foreach ($list as &$n) { if (!$n['id'] || isset($used[$n['id']])) { while (isset($used[$nid])) $nid++; $n['id'] = $nid; } $used[$n['id']] = true; $fix($n['c']); } };
     foreach (['workspace', 'startergui', 'serverscriptservice', 'replicatedstorage', 'serverstorage'] as $rk) $fix($out[$rk]);

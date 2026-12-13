@@ -155,6 +155,7 @@ if (MAPDATA) {
 const characters = createCharacters(scene, CFG, RIG);
 const physics = createPhysics(CFG, colliders, characters);
 for (const g of (MAPDATA && MAPDATA.collisionGroups) || []) { try { physics.groups.register(g); } catch (e) { } }   // grupper som utvecklaren skapat i Studio registreras direkt
+for (const [k, v] of Object.entries((MAPDATA && MAPDATA.collisionRules) || {})) { const i = k.indexOf('|'); if (i > 0) { try { physics.groups.setCollidable(k.slice(0, i), k.slice(i + 1), v); } catch (e) { } } }   // parvisa regler ur Studio-matrisen
 const body = physics.body;
 // Konto: inloggad = riktigt UserId + användarnamn. Gäst: negativt UserId (som Roblox) sparat i webbläsaren, namnet "Player 1234".
 const ACC = (window.GAME_CONFIG && window.GAME_CONFIG.account) || null;

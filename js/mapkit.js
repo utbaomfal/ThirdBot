@@ -94,7 +94,7 @@ export function cleanSettings(s) {
   return out;
 }
 export function newMap() {
-  return { v: 2, name: '', desc: '', author: '', settings: defaultSettings(), sky: '#87ceeb', baseplate: { enabled: true, size: 512, color: '#4f9a43' }, itemStudio: false, collisionGroups: [], workspace: [], startergui: [], serverscriptservice: [], replicatedstorage: [], serverstorage: [] };
+  return { v: 2, name: '', desc: '', author: '', settings: defaultSettings(), sky: '#87ceeb', baseplate: { enabled: true, size: 512, color: '#4f9a43' }, itemStudio: false, collisionGroups: [], collisionRules: {}, workspace: [], startergui: [], serverscriptservice: [], replicatedstorage: [], serverstorage: [] };
 }
 function migrate(m) {      // gamla kartor (v1) hade en platt lista "parts"
   if (Array.isArray(m.workspace) || !Array.isArray(m.parts)) return m;
@@ -123,6 +123,14 @@ export function sanitizeMap(m) {
   out.name = str(m.name, 40); out.desc = str(m.desc, 300); out.author = str(m.author, 24);
   out.sky = col(m.sky, out.sky); out.settings = cleanSettings(m.settings); out.itemStudio = !!m.itemStudio;
   out.collisionGroups = Array.isArray(m.collisionGroups) ? [...new Set(m.collisionGroups.map(x => str(x, 100)).filter(Boolean))].slice(0, 32) : [];
+  out.collisionRules = {};
+  if (m.collisionRules && typeof m.collisionRules === 'object') {
+    for (const [k, v] of Object.entries(m.collisionRules).slice(0, 1024)) {
+      if (typeof k !== 'string' || k.length > 201 || k.length < 3) continue;
+      const i = k.indexOf('|'); if (i <= 0 || i > 100 || k.length - i - 1 > 100 || i !== k.lastIndexOf('|')) continue;
+      out.collisionRules[k.slice(0, i) + '|' + k.slice(i + 1)] = !!v;
+    }
+  }
   const b = m.baseplate || {};
   out.baseplate = { enabled: b.enabled !== false, size: r3(num(b.size, 16, 2048, 512)), color: col(b.color, '#4f9a43') };
   const st = { n: 0 };

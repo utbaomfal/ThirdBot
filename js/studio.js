@@ -694,20 +694,42 @@ $('#b-dup').onclick = duplicateSel; $('#b-del').onclick = deleteSel; $('#b-rot')
 // Collision Groups (som PhysicsService i Roblox Studio)
 function collisionGroupsDialog() {
   const m = modal(`<h2>Collision Groups</h2>
-    <p style="color:#9a9c9e;font-size:11px;line-height:1.5;margin:0 0 10px">Create collision groups for this game (like PhysicsService). Everything starts in <b>Default</b>. Set a group on a part with its <b>CollisionGroup</b> property. Scripts can toggle pairs with <b>PhysicsService:CollisionGroupSetCollidable(a, b, false)</b>.</p>
+    <p style="color:#9a9c9e;font-size:11px;line-height:1.5;margin:0 0 10px">Create collision groups for this game (like PhysicsService). Everything starts in <b>Default</b>. Assign a group to a part with its <b>CollisionGroup</b> property. The matrix below decides which groups collide with each other (checked = collide). Scripts can also toggle pairs with <b>PhysicsService:CollisionGroupSetCollidable(a, b, false)</b>.</p>
     <div style="display:flex;gap:8px"><input type="text" id="cg-name" maxlength="100" placeholder="New group name" style="flex:1"><button class="b p" id="cg-add">Add</button></div>
-    <div id="cg-list" style="margin-top:10px;display:flex;flex-direction:column;gap:4px;max-height:260px;overflow:auto"></div>
+    <div id="cg-list" style="margin-top:10px;display:flex;flex-direction:column;gap:4px"></div>
+    <div style="margin-top:12px;font-size:11px;color:#9a9c9e;font-weight:700">COLLISION MATRIX (WHICH GROUPS COLLIDE)</div>
+    <div id="cg-matrix" style="margin-top:6px;overflow:auto;max-height:240px"></div>
     <div class="acts"><button class="b" id="cg-x">Close</button></div>`);
   const q = s => m.el.querySelector(s);
+  const ckey = (a, b) => (a < b ? a + '|' + b : b + '|' + a);
+  const collides = (a, b) => { const v = (map.collisionRules || {})[ckey(a, b)]; return v === undefined ? true : !!v; };
+  const setCollides = (a, b, on) => {
+    map.collisionRules = map.collisionRules || {};
+    const k = ckey(a, b);
+    if (on) delete map.collisionRules[k]; else map.collisionRules[k] = false;
+    saveDraft();
+  };
   const render = () => {
     const names = ['Default', ...(map.collisionGroups || [])];
     q('#cg-list').innerHTML = names.map(n => `<div style="display:flex;align-items:center;gap:8px;padding:5px 8px;background:#2a2d30;border-radius:6px"><b style="flex:1">${esc(n)}</b>${n === 'Default' ? '<span style="color:#9a9c9e;font-size:11px">built in</span>' : `<button class="b" data-cgrm="${esc(n)}">Remove</button>`}</div>`).join('');
-    q('#cg-list').querySelectorAll('[data-cgrm]').forEach(b => b.onclick = () => { map.collisionGroups = (map.collisionGroups || []).filter(x => x !== b.dataset.cgrm); saveDraft(); render(); });
+    q('#cg-list').querySelectorAll('[data-cgrm]').forEach(b => b.onclick = () => {
+      const nm = b.dataset.cgrm;
+      map.collisionGroups = (map.collisionGroups || []).filter(x => x !== nm);
+      if (map.collisionRules) for (const k of Object.keys(map.collisionRules)) if (k.split('|').includes(nm)) delete map.collisionRules[k];
+      saveDraft(); render();
+    });
+    const head = `<tr><th style="text-align:left;padding:4px 8px;color:#9a9c9e;font-size:10px">Group</th>${names.map(n => `<th style="padding:4px 8px;color:#9a9c9e;font-size:10px;max-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(n)}">${esc(n)}</th>`).join('')}</tr>`;
+    const rows = names.map(r => `<tr><td style="padding:4px 8px;font-weight:700;font-size:11px;white-space:nowrap">${esc(r)}</td>${names.map(c => {
+      if (r === c) return '<td style="padding:4px 8px;text-align:center;color:#5a5d60">—</td>';
+      return `<td style="padding:4px 8px;text-align:center"><input type="checkbox" data-cga="${esc(r)}" data-cgb="${esc(c)}" ${collides(r, c) ? 'checked' : ''}></td>`;
+    }).join('')}</tr>`).join('');
+    q('#cg-matrix').innerHTML = `<table style="border-collapse:collapse;width:100%;font-size:11px">${head}${rows}</table>`;
+    q('#cg-matrix').querySelectorAll('input[data-cga]').forEach(cb => cb.onchange = () => setCollides(cb.dataset.cga, cb.dataset.cgb, cb.checked));
   };
   render();
   q('#cg-add').onclick = () => {
     const name = q('#cg-name').value.trim().slice(0, 100);
-    if (!name || name === 'Default' || (map.collisionGroups || []).includes(name)) { q('#cg-name').value = ''; return; }
+    if (!name || name === 'Default' || name.includes('|') || (map.collisionGroups || []).includes(name)) { q('#cg-name').value = ''; return; }
     (map.collisionGroups = map.collisionGroups || []).push(name);
     q('#cg-name').value = ''; saveDraft(); render();
   };
@@ -846,7 +868,7 @@ function propRow(n, k, def) {
     case 'color': return row(lab, `<input type="color" ${a} value="${esc(v)}">`);
     case 'num': case 'int': return row(lab, numIn(a, v, def));
     case 'code': return row(lab, run && n.cls === 'Script' ? `<span style="color:var(--sub);font-size:11px">🔒 Server-side – not accessible from the client</span>` : `<button data-edit="1" class="btn">Edit script…</button>`);
-    case 'str': return row(lab, `<input type="text" ${a} value="${esc(v)}" maxlength="${def.max || 200}">`);
+    case 'str': return row(lab, k === 'CollisionGroup' ? selectHTML(a, (['Default', ...(map.collisionGroups || [])].includes(v) ? ['Default', ...(map.collisionGroups || [])] : ['Default', v, ...(map.collisionGroups || [])]).map(x => [x, x]))) : `<input type="text" ${a} value="${esc(v)}" maxlength="${def.max || 200}">`);
     case 'asset': return row(lab, `<input type="text" ${a} value="${esc(v)}" placeholder="rbxassetid://123456 or 123456" maxlength="300">`);
     case 'url': return row(lab, `<input type="text" ${a} value="${esc(v)}" placeholder="https://…" maxlength="300">`);
     case 'enum': return row(lab, selectHTML(a, v, def.o.map(x => [x, x])));
