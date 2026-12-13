@@ -125,6 +125,8 @@ function sanitize_map($m) {
         'replicatedstorage' => clean_tree($m['replicatedstorage'] ?? [], $st, 0),
         'serverstorage' => clean_tree($m['serverstorage'] ?? [], $st, 0),
     ];
+    $cg = isset($m['collisionGroups']) && is_array($m['collisionGroups']) ? array_slice($m['collisionGroups'], 0, 32) : [];
+    $out['collisionGroups'] = array_values(array_unique(array_filter(array_map(fn($x) => text($x ?? '', 100), $cg))));
     $used = []; $nid = 1;
     $fix = function (&$list) use (&$fix, &$used, &$nid) { foreach ($list as &$n) { if (!$n['id'] || isset($used[$n['id']])) { while (isset($used[$nid])) $nid++; $n['id'] = $nid; } $used[$n['id']] = true; $fix($n['c']); } };
     foreach (['workspace', 'startergui', 'serverscriptservice', 'replicatedstorage', 'serverstorage'] as $rk) $fix($out[$rk]);
@@ -228,19 +230,19 @@ if ($action === 'publish') {
     $map['author'] = $me['username'];
     $id = $in['id'] ?? null; $token = (string)($in['token'] ?? '');
     $now = time(); $created = $now;
-    if ($id !== null && $id !== '') {                       // uppdatera befintligt spel
+    if ($id !== null && $id !== '') {                       // uppdatera befintligt spel (alla inloggade kan redigera – kollaborativt)
         if (!valid_id($id)) fail('Ogiltigt id.');
         $old = read_game($id);
         if (!$old) fail('Spelet finns inte längre.', 404);
-        $legacyOk = empty($old['ownerId']) && $token !== '' && hash_equals((string)($old['owner'] ?? ''), hash('sha256', $token));   // gamla spel (före konton) kan "hämtas" av den som har nyckeln
-        if (!gm_is_owner($old, $meId) && !$legacyOk) fail('Du äger inte det här spelet.', 403);
         $created = $old['created'] ?? $now;
+        $ownerId = (int)($old['ownerId'] ?? 0) ?: $meId;    // originalets ägare behålls
     } else {                                                // nytt spel
         if (count(gm_index()) >= MAX_GAMES) fail('Servern är full (max ' . MAX_GAMES . ' spel).', 507);
         if (count(acc_load($meId)['games'] ?? []) >= 50) fail('You can have at most 50 games.', 429);
         do { $id = gm_next_id(); } while (is_file(game_path($id)));
+        $ownerId = $meId;
     }
-    $rec = ['id' => $id, 'ownerId' => $meId, 'created' => $created, 'updated' => $now, 'map' => $map];
+    $rec = ['id' => $id, 'ownerId' => $ownerId, 'created' => $created, 'updated' => $now, 'map' => $map];
     if (!write_atomic(game_path($id), json_encode($rec, JSON_UNESCAPED_UNICODE))) fail('Kunde inte spara spelet.', 500);
     $thumb = $in['thumb'] ?? '';                            // miniatyr (valfri): data-URL med jpeg, max 200 kB
     if (is_string($thumb) && strpos($thumb, 'data:image/jpeg;base64,') === 0 && strlen($thumb) < 280000) {
@@ -250,7 +252,7 @@ if ($action === 'publish') {
     gm_meta_mutate($id, function (&$m) use ($map) { $m['settings'] = $map['settings']; });
     $entry = gm_entry_from_game($rec);
     gm_index_mutate(function (&$games) use ($id, $entry) { $games[$id] = $entry; });
-    acc_add_game($meId, $id);
+    if ($ownerId === $meId) acc_add_game($meId, $id);       // bara ägarens konto listar spelet under Mina spel
     out(['id' => $id, 'token' => $token]);
 }
 
@@ -267,9 +269,11 @@ if ($action === 'delete') {
     out(['ok' => true]);
 }
 
-if ($action === 'avatar_item_save') {           // skapa/uppdatera artikel – bara skaparkontot (uid 1000000001)
-    if (!avi_is_creator($me)) fail('Only the item creator can publish avatar items.', 403);
+if ($action === 'avatar_item_save') {           // skapa/uppdatera artikel: nya artiklar bara skaparkontot (uid 1000000001), befintliga kan alla inloggade redigera
+    if (!$me) fail('Please log in first.', 401);
     $in = read_body();
+    $isEdit = (int)($in['item']['id'] ?? 0) !== 0;
+    if (!$isEdit && !avi_is_creator($me)) fail('Only the item creator can publish new avatar items.', 403);
     $fields = avi_clean($in['item'] ?? null);
     if (!$fields) fail('Ogiltig artikel (namn krävs).');
     $now = time();
@@ -278,7 +282,7 @@ if ($action === 'avatar_item_save') {           // skapa/uppdatera artikel – b
         $id = (int)($in['item']['id'] ?? 0);
         if ($id) {
             $old = $db['items'][(string)$id] ?? null;
-            if (!$old || (int)$old['creator'] !== (int)$me['id']) return ['err' => 'Artikeln finns inte.', 'code' => 404];
+            if (!$old) return ['err' => 'Artikeln finns inte.', 'code' => 404];
             $db['items'][(string)$id] = $old + $fields + ['updated' => $now];
         } else {
             $id = (int)$db['next']++;

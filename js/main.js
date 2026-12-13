@@ -151,6 +151,7 @@ if (MAPDATA) {
 // ---------- Karaktär, fysik, nätverk ----------
 const characters = createCharacters(scene, CFG, RIG);
 const physics = createPhysics(CFG, colliders, characters);
+for (const g of (MAPDATA && MAPDATA.collisionGroups) || []) { try { physics.groups.register(g); } catch (e) { } }   // grupper som utvecklaren skapat i Studio registreras direkt
 const body = physics.body;
 // Konto: inloggad = riktigt UserId + användarnamn. Gäst: negativt UserId (som Roblox) sparat i webbläsaren, namnet "Player 1234".
 const ACC = (window.GAME_CONFIG && window.GAME_CONFIG.account) || null;
@@ -287,23 +288,30 @@ function startScripts() {
   }).catch(e => showError('Skript-motorn kunde inte starta: ' + (e.stack || e.message)));
 }
 
-// ---------- Konsol (F9) ----------
+// ---------- Konsol (F9 eller /console i chatten) ----------
 let conEl = null, conList = null;
+function ensureConsole() {
+  if (conEl) return;
+  conEl = document.createElement('div');
+  Object.assign(conEl.style, { position: 'fixed', left: '8px', right: '8px', bottom: '8px', height: '30vh', background: 'rgba(15,17,20,.88)', color: '#ddd', font: '12px/1.4 Consolas,monospace', zIndex: 60, borderRadius: '6px', display: 'none', flexDirection: 'column' });
+  const bar = document.createElement('div');
+  Object.assign(bar.style, { padding: '4px 8px', background: 'rgba(255,255,255,.08)', fontWeight: 'bold', display: 'flex', alignItems: 'center', justifyContent: 'space-between' });
+  const bt = document.createElement('span'); bt.textContent = 'Output (F9 eller /console = visa/dölj)';
+  const clr = document.createElement('button'); clr.textContent = 'Clear';
+  Object.assign(clr.style, { background: 'rgba(255,255,255,.12)', color: '#ddd', border: 'none', borderRadius: '4px', padding: '2px 8px', font: '700 11px Consolas,monospace', cursor: 'pointer' });
+  conList = document.createElement('div'); Object.assign(conList.style, { overflowY: 'auto', padding: '4px 8px', flex: '1', whiteSpace: 'pre-wrap', userSelect: 'text' });
+  clr.onclick = () => { conList.innerHTML = ''; };
+  bar.append(bt, clr); conEl.append(bar, conList); document.body.appendChild(conEl);
+}
+function toggleConsole() { ensureConsole(); conEl.style.display = conEl.style.display === 'flex' ? 'none' : 'flex'; }
 function consoleLog(text, kind) {
-  if (!conEl) {
-    conEl = document.createElement('div');
-    Object.assign(conEl.style, { position: 'fixed', left: '8px', right: '8px', bottom: '8px', height: '30vh', background: 'rgba(15,17,20,.88)', color: '#ddd', font: '12px/1.4 Consolas,monospace', zIndex: 60, borderRadius: '6px', display: 'none', flexDirection: 'column' });
-    const bar = document.createElement('div'); bar.textContent = 'Output (F9 = visa/dölj)';
-    Object.assign(bar.style, { padding: '4px 8px', background: 'rgba(255,255,255,.08)', fontWeight: 'bold' });
-    conList = document.createElement('div'); Object.assign(conList.style, { overflowY: 'auto', padding: '4px 8px', flex: '1', whiteSpace: 'pre-wrap', userSelect: 'text' });
-    conEl.append(bar, conList); document.body.appendChild(conEl);
-  }
+  ensureConsole();
   const d = document.createElement('div'); d.textContent = text;
   d.style.color = kind === 'error' ? '#ff6b6b' : kind === 'warn' ? '#ffd24a' : kind === 'info' ? '#7fb8ff' : '#e6e6e6';
   conList.appendChild(d); while (conList.childNodes.length > 300) conList.firstChild.remove(); conList.scrollTop = 1e9;
   if (kind === 'error' || kind === 'warn') conEl.style.display = 'flex';
 }
-addEventListener('keydown', e => { if (e.code === 'F9' || e.code === 'Backquote' && e.ctrlKey) { e.preventDefault(); consoleLog('', 'print'); conList.lastChild.remove(); conEl.style.display = conEl.style.display === 'none' ? 'flex' : 'none'; } });
+addEventListener('keydown', e => { if (e.code === 'F9' || e.code === 'Backquote' && e.ctrlKey) { e.preventDefault(); toggleConsole(); } });
 
 // Undervattensfilter
 const uw = document.createElement('div');
@@ -313,7 +321,10 @@ const noopChat = { state: { typing: false }, addMessage() {}, system() {}, updat
 try {
   chat = createChat(CFG, {
     getName: myName,
-    onSend: text => { chat.addMessage(myName(), text, avatar); net.sendChat(text); }
+    onSend: text => {
+      if (/^\/console$/i.test(text.trim())) { toggleConsole(); return; }   // kommando: öppna/stäng Output-konsolen (skickas inte i chatten)
+      chat.addMessage(myName(), text, avatar); net.sendChat(text);
+    }
   });
 } catch (e) { showError('Chatten kunde inte startas: ' + e.message); chat = noopChat; }
 if (CFG.network.enabled !== false) net.start(); // avataren finns direkt, nätverket kopplas in i bakgrunden

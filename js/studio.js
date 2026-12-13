@@ -637,6 +637,14 @@ function showInsertMenu(x, y, spec, preset) {
 //  Ribbon
 // =====================================================================
 function setTool(t) { tool = t; if (t !== 'select' && t !== 'look') {} refreshUI(true); }
+// Ribbon-flikar (Home / Model / UI / Scripts / View)
+const rtabs = document.querySelectorAll('#rtabs button');
+const rpages = [...document.querySelectorAll('#ribbon .grp[data-page]')];
+function setRtab(t) {
+  rtabs.forEach(b => b.classList.toggle('on', b.dataset.rtab === t));
+  rpages.forEach(g => { g.style.display = (g.dataset.page || '').split(' ')[0] === t ? '' : 'none'; });
+}
+rtabs.forEach(b => b.onclick = () => setRtab(b.dataset.rtab));
 document.querySelectorAll('[data-tool]').forEach(b => b.addEventListener('click', () => setTool(b.dataset.tool)));
 document.querySelectorAll('[data-add]').forEach(b => b.addEventListener('click', () => quickPart(b.dataset.add)));
 document.querySelectorAll('[data-gadd]').forEach(b => b.addEventListener('click', () => quickGui(b.dataset.gadd)));
@@ -646,6 +654,31 @@ for (const [id, cls] of [['b-scr', 'Script'], ['b-lscr', 'LocalScript'], ['b-mod
 }
 $('#b-val').onclick = e => { const r = e.currentTarget.getBoundingClientRect(); showInsertMenu(r.left, r.bottom + 4, sel.length === 1 ? String(sel[0].id) : 'workspace', 'Value'); };
 $('#b-dup').onclick = duplicateSel; $('#b-del').onclick = deleteSel; $('#b-rot').onclick = rotateSel;
+// Collision Groups (som PhysicsService i Roblox Studio)
+function collisionGroupsDialog() {
+  const m = modal(`<h2>Collision Groups</h2>
+    <p style="color:#9a9c9e;font-size:11px;line-height:1.5;margin:0 0 10px">Create collision groups for this game (like PhysicsService). Everything starts in <b>Default</b>. Set a group on a part with its <b>CollisionGroup</b> property. Scripts can toggle pairs with <b>PhysicsService:CollisionGroupSetCollidable(a, b, false)</b>.</p>
+    <div style="display:flex;gap:8px"><input type="text" id="cg-name" maxlength="100" placeholder="New group name" style="flex:1"><button class="b p" id="cg-add">Add</button></div>
+    <div id="cg-list" style="margin-top:10px;display:flex;flex-direction:column;gap:4px;max-height:260px;overflow:auto"></div>
+    <div class="acts"><button class="b" id="cg-x">Close</button></div>`);
+  const q = s => m.el.querySelector(s);
+  const render = () => {
+    const names = ['Default', ...(map.collisionGroups || [])];
+    q('#cg-list').innerHTML = names.map(n => `<div style="display:flex;align-items:center;gap:8px;padding:5px 8px;background:#2a2d30;border-radius:6px"><b style="flex:1">${esc(n)}</b>${n === 'Default' ? '<span style="color:#9a9c9e;font-size:11px">built in</span>' : `<button class="b" data-cgrm="${esc(n)}">Remove</button>`}</div>`).join('');
+    q('#cg-list').querySelectorAll('[data-cgrm]').forEach(b => b.onclick = () => { map.collisionGroups = (map.collisionGroups || []).filter(x => x !== b.dataset.cgrm); saveDraft(); render(); });
+  };
+  render();
+  q('#cg-add').onclick = () => {
+    const name = q('#cg-name').value.trim().slice(0, 100);
+    if (!name || name === 'Default' || (map.collisionGroups || []).includes(name)) { q('#cg-name').value = ''; return; }
+    (map.collisionGroups = map.collisionGroups || []).push(name);
+    q('#cg-name').value = ''; saveDraft(); render();
+  };
+  q('#cg-name').addEventListener('keydown', e => { if (e.key === 'Enter') q('#cg-add').click(); });
+  q('#cg-x').onclick = m.close;
+  q('#cg-name').focus();
+}
+$('#b-cg').onclick = collisionGroupsDialog;
 $('#b-anc').onclick = () => toggleProp('Anchored'); $('#b-col').onclick = () => toggleProp('CanCollide');
 $('#b-undo').onclick = undo; $('#b-redo').onclick = redo;
 $('#b-new').onclick = () => {
@@ -1186,9 +1219,9 @@ const homeEl = $('#home');
 function showHome(tab) {
   homeEl.hidden = false; $('#h-user').textContent = USER ? '👤 ' + USER.username : 'Not logged in';
   homeEl.querySelectorAll('aside button[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
-  $('#h-mine').hidden = tab !== 'mine'; $('#h-new').hidden = tab !== 'new';
+  $('#h-mine').hidden = tab !== 'mine'; $('#h-new').hidden = tab !== 'new'; $('#h-all').hidden = tab !== 'all';
   $('#h-close').hidden = !(countNodes(map) > 1 || gameId);
-  if (tab === 'mine') renderMine(); else renderTemplates();
+  if (tab === 'mine') renderMine(); else if (tab === 'all') renderAllGames(); else renderTemplates();
 }
 const hideHome = () => { homeEl.hidden = true; };
 homeEl.querySelectorAll('aside button[data-tab]').forEach(b => { b.onclick = () => showHome(b.dataset.tab); });
@@ -1219,6 +1252,14 @@ async function renderMine() {
   g.querySelectorAll('[data-id]').forEach(c => { c.onclick = () => { location.href = 'studio.php?edit=' + c.dataset.id; }; });
 }
 $('#b-new').onclick = () => showHome('new');
+async function renderAllGames() {
+  const g = $('#agrid'); g.innerHTML = '<div class="msg" style="grid-column:1/-1">Loading…</div>';
+  let games = [];
+  try { const j = await (await fetch('api.php?action=list', { cache: 'no-store' })).json(); if (j.error) throw new Error(j.error); games = j.games || []; } catch (e) { g.innerHTML = '<div class="msg" style="grid-column:1/-1">Could not load games (' + esc(e.message) + ').</div>'; return; }
+  g.innerHTML = games.map(x => `<button class="tc" data-id="${esc(x.id)}"><div class="tp" style="background:${x.thumb ? `url('${esc(x.thumb)}')` : 'linear-gradient(135deg,#3a5a8a,#2a3a5a)'};background-size:cover">${x.thumb ? '' : '🎮'}</div><div class="tn">${esc(x.name)}</div><div class="td">by ${esc(x.author)} · Updated ${esc(new Date(x.updated * 1000).toLocaleDateString())}</div></button>`).join('')
+    || '<div class="msg" style="grid-column:1/-1">No published games yet.</div>';
+  g.querySelectorAll('[data-id]').forEach(c => { c.onclick = () => { location.href = 'studio.php?edit=' + c.dataset.id; }; });
+}
 
 // =====================================================================
 //  Start
@@ -1229,7 +1270,7 @@ async function start() {
   if (edit && /^[a-f0-9]{8}$/.test(edit)) {
     try {
       const j = await (await fetch('api.php?action=get&id=' + edit, { cache: 'no-store' })).json();
-      if (j.map) { const own = j.isOwner || (j.legacy && !!getTokens()[edit]); loadMap(j.map, own ? edit : null); loaded = true; if (!own) toast("You don't own this game – publishing will create your own copy.", 5000); }
+      if (j.map) { loadMap(j.map, USER ? edit : null); loaded = true; if (!USER) toast('Log in to publish changes – any logged-in player can edit this game.', 5000); else if (!j.isOwner) toast('Collaborative editing: your changes update this game for everyone.', 5000); }
       else toast(j.error || 'Could not open that game.', 4000);
     } catch (e) { toast('Could not open that game.', 4000); }
   }

@@ -1,15 +1,17 @@
 <?php
 // Item Studio - Roblox Studio-like editor for avatar items (t-shirts, hats, hair, glasses, accessories ...).
-// Only the creator account (uid 1000000001) gets access. The item is built from several parts
+// Item creator on the web (homepage). New items: only the creator account (uid 1000000001).
+// Published items can be opened and edited by any logged-in user (collaborative, like games in Studio).
 // (a small Roblox Model), previewed live on a test rig, then published to the catalog so every
 // player can equip it and all clients render it identically.
 require __DIR__ . '/site_ui.php';
 require_once __DIR__ . '/avatar_items_lib.php';
 $cfg = require __DIR__ . '/config.php';
 $me = auth_user();
-if (!avi_is_creator($me)) {
-    http_response_code(403); site_head('Creator', $me);
-    echo '<div class="wrap"><div class="empty"><h1>Creator</h1><p>This page is only available to the item creator.</p><a class="btn" href="./">Back to Home</a></div></div>';
+$canCreate = avi_is_creator($me);          // nya artiklar: bara skaparkontot (uid 1000000001). Alla inloggade får redigera publicerade artiklar.
+if (!$me) {
+    http_response_code(401); site_head('Creator', $me);
+    echo '<div class="wrap"><div class="empty"><h1>Creator</h1><p>Log in to edit published avatar items.</p><a class="btn" href="login.php?next=creator.php">Log In</a> <a class="btn" href="./">Back to Home</a></div></div>';
     site_foot(); exit;
 }
 $ver = max(array_map('filemtime', glob(__DIR__ . '/js/*.js')));
@@ -58,7 +60,7 @@ site_head('Creator', $me, '<style>
     <label>Name <input type="text" id="name" maxlength="40" placeholder="Item name"></label>
     <label>Category <select id="cat"></select></label>
     <label>Attach to <select id="joint"></select></label>
-    <button class="btn gr sm" id="new">New</button>
+    <button class="btn gr sm" id="new" <?= $canCreate ? '' : 'hidden' ?>>New</button>
     <button class="btn gr sm" id="dup">Duplicate part</button>
     <button class="btn gr sm" id="del">Delete part</button>
     <button class="btn g" id="pub">Publish</button>
@@ -106,6 +108,7 @@ site_head('Creator', $me, '<style>
 </div>
 <script type="module">
 const CFG = <?= json_encode(['character' => $cfg['character'], 'animation' => $cfg['animation']]) ?>;
+const CAN_CREATE = <?= $canCreate ? 'true' : 'false' ?>;   // nya artiklar: bara skaparkontot
 const $ = i => document.getElementById(i);
 const THREE = window.THREE;
 const { SHAPES, JOINTS, catLabel, itemMesh, disposeItem, syncPartFromMesh, loadCatalog, withCatalog } = await import('./js/avataritems.js?v=<?= $ver ?>');
@@ -264,12 +267,12 @@ $('pub').onclick = async () => {
 };
 function renderList() {
   withCatalog(cat => {
-    const mine = [...cat.values()].filter(i => i.creator === <?= (int)$me['id'] ?>).sort((a, b) => b.id - a.id);
+    const mine = [...cat.values()].sort((a, b) => b.id - a.id);   // alla artiklar: vem som helst (inloggad) kan redigera dem
     $('cnt').textContent = mine.length;
     $('items').innerHTML = mine.map(it => {
       const np = it.parts && it.parts.length ? it.parts.length : 1;
       return `<div class="it"><b>${it.name.replace(/[<>&]/g, '')}</b><span>#${it.id} · ${catLabel(it.cat)} · ${np} part${np > 1 ? 's' : ''} &rarr; ${it.joint}</span><span class="sw" style="background:${(it.parts && it.parts[0] ? it.parts[0] : it).color}"></span>
-      <div class="ops"><button class="btn sm gr" data-edit="${it.id}">&#9998; Edit</button><button class="btn sm gr" data-del="${it.id}">Delete</button></div></div>`;
+      <div class="ops"><button class="btn sm gr" data-edit="${it.id}">&#9998; Edit</button>${CAN_CREATE ? `<button class="btn sm gr" data-del="${it.id}">Delete</button>` : ''}</div></div>`;
     }).join('') || '<span class="sub">No items yet.</span>';
     $('items').querySelectorAll('[data-edit]').forEach(b => b.onclick = () => {
       const it = cat.get(+b.dataset.edit); if (!it) return;

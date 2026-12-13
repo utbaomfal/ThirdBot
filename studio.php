@@ -22,7 +22,14 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--
 #top .sp{flex:1}
 #top .pub{background:var(--blue);color:#fff}#top .pub:hover{background:#2f97ff}
 #top .play{background:#0a8f5a;color:#fff}#top .play:hover{background:#12a96d}
+#rtabs{display:flex;gap:2px;background:var(--panel);border-bottom:1px solid var(--line);padding:4px 6px 0}
+#rtabs button{border:0;background:none;color:var(--sub);font:700 12px Montserrat,Arial,sans-serif;padding:7px 14px;cursor:pointer;border-radius:6px 6px 0 0}
+#rtabs button:hover{background:var(--hover);color:var(--text)}
+#rtabs button.on{background:var(--card2);color:var(--text)}
 #ribbon{display:flex;align-items:stretch;gap:0;background:var(--panel);border-bottom:1px solid var(--line);padding:4px 6px;overflow-x:auto;overflow-y:hidden}
+#ribbon .grp[data-page]{display:none}
+#ribbon .grp[data-page~="home"]{display:flex}
+body.running #rtabs{pointer-events:none;opacity:.6}
 .grp{display:flex;flex-direction:column;border-right:1px solid #1d1f21;padding:0 8px;flex:0 0 auto}
 .grp .row{display:flex;gap:2px;flex:1;align-items:center}
 .grp .lbl{text-align:center;color:var(--sub);font-size:10px;padding-top:2px}
@@ -117,12 +124,14 @@ body.running #hint,body.running #guiBox{display:none}
 <div id="home" hidden>
   <aside><div class="hb">Studio</div>
     <button data-tab="mine" class="on">📁 My Creations</button>
+    <button data-tab="all">🌐 All Games</button>
     <button data-tab="new">＋ New</button>
     <span class="sp"></span>
     <a href="./">⌂ Back to Home</a>
     <div class="usr" id="h-user"></div></aside>
   <main>
     <section id="h-mine"><h2>My Creations</h2><p class="s">Games you have published. Click one to open it in Studio.</p><div id="mgrid" class="tgrid"></div></section>
+    <section id="h-all" hidden><h2>All Games</h2><p class="s">Every published game can be opened and edited here - Studio editing is collaborative, like Team Create.</p><div id="agrid" class="tgrid"></div></section>
     <section id="h-new" hidden><h2>New game</h2><p class="s">Pick a template to start from. A new game has to be published once to be saved online.</p><div id="tgrid" class="tgrid"></div></section>
   </main>
   <button class="x" id="h-close" title="Close" hidden>✕</button>
@@ -142,8 +151,15 @@ body.running #hint,body.running #guiBox{display:none}
     <button id="b-play" class="play">▶ Play</button>
     <button id="b-pub" class="pub">Publish</button>
   </div>
+  <div id="rtabs">
+    <button data-rtab="home" class="on">Home</button>
+    <button data-rtab="model">Model</button>
+    <button data-rtab="ui">UI</button>
+    <button data-rtab="scripts">Scripts</button>
+    <button data-rtab="view">View</button>
+  </div>
   <div id="ribbon">
-    <div class="grp"><div class="row">
+    <div class="grp" data-page="home on"><div class="row">
       <button class="rb" data-tool="look" title="Look (1): left-click + drag looks around"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>Look</button>
       <button class="rb" data-tool="select" title="Select (2): click objects to select them"><svg viewBox="0 0 24 24"><path d="M5 3l14 8-6 2 4 7-3 1.5-4-7-5 4z"/></svg>Select</button>
       <button class="rb" data-tool="move" title="Move (3)"><svg viewBox="0 0 24 24"><path d="M12 2v20M2 12h20M12 2l-3 3M12 2l3 3M12 22l-3-3M12 22l3-3M2 12l3-3M2 12l3 3M22 12l-3-3M22 12l-3 3"/></svg>Move</button>
@@ -157,7 +173,7 @@ body.running #hint,body.running #guiBox{display:none}
       <button class="rb" data-add="spawn" title="Insert SpawnLocation"><svg viewBox="0 0 24 24"><rect x="3" y="14" width="18" height="5" rx="1"/><path d="M12 3v8M8.5 7.5L12 11l3.5-3.5"/></svg>Spawn</button>
       <button class="rb" id="b-obj" title="Insert any object (Model, Terrain, ParticleEmitter, UIGradient …)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M7 12h10"/></svg>Object…</button>
     </div><div class="lbl">Insert</div></div>
-    <div class="grp"><div class="row">
+    <div class="grp" data-page="scripts"><div class="row">
       <button class="rb" id="b-scr" title="Script – runs on the (emulated) server. Goes into ServerScriptService."><svg viewBox="0 0 24 24"><path d="M7 3h8l4 4v14H7zM15 3v4h4M10 12h6M10 16h6"/></svg>Script</button>
       <button class="rb" id="b-lscr" title="LocalScript – runs on the client"><svg viewBox="0 0 24 24"><path d="M7 3h8l4 4v14H7zM15 3v4h4M10 13l2 2 3-4"/></svg>Local</button>
       <button class="rb" id="b-mod" title="ModuleScript – use with require(). Goes into ReplicatedStorage."><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg>Module</button>
@@ -165,20 +181,21 @@ body.running #hint,body.running #guiBox{display:none}
       <button class="rb" id="b-rfn" title="RemoteFunction (ReplicatedStorage)"><svg viewBox="0 0 24 24"><path d="M4 8h14l-3-3M20 16H6l3 3M12 11v2"/></svg>Function</button>
       <button class="rb" id="b-val" title="Values: StringValue, NumberValue, IntValue, BoolValue, ObjectValue, Color3Value, Vector3Value"><svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="2"/><path d="M8 12h8"/></svg>Value…</button>
     </div><div class="lbl">Scripting</div></div>
-    <div class="grp"><div class="row">
+    <div class="grp" data-page="model"><div class="row">
+      <button class="rb" id="b-cg" title="Collision Groups (PhysicsService): create groups for this game. Set them on parts with the CollisionGroup property – parts in groups that are not set collidable do not collide."><svg viewBox="0 0 24 24"><circle cx="8" cy="12" r="4"/><circle cx="16" cy="12" r="4"/></svg>Collision Groups</button>
       <button class="rb" id="b-imp" title="Import a Roblox file: .rbxl .rbxm .rbxlx .rbxmx"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 19h16"/></svg>Import</button>
       <button class="rb" id="b-mesh" title="Insert a MeshPart from a MeshId (+ TextureID), same format as Roblox Studio"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9M8 5.3l8 4.5M16 5.3l-8 4.5"/></svg>Mesh</button>
       <button class="rb" id="b-snd" title="Insert a Sound from a SoundId"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg>Sound</button>
     </div><div class="lbl">Roblox assets</div></div>
     <input type="file" id="f-imp" accept=".rbxl,.rbxm,.rbxlx,.rbxmx" hidden>
-    <div class="grp"><div class="row">
+    <div class="grp" data-page="home on"><div class="row">
       <button class="rb" id="b-dup" title="Duplicate (Ctrl+D)"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="1"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>Duplicate</button>
       <button class="rb" id="b-del" title="Delete (Del)"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg>Delete</button>
       <button class="rb" id="b-rot" title="Rotate 90° (R)"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-3-6.2M20 4v5h-5"/></svg>Rotate 90°</button>
       <button class="rb" id="b-anc" title="Anchored"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="2"/><path d="M12 7v13M6 12h12M5 15c0 3 3 5 7 5s7-2 7-5"/></svg>Anchor</button>
       <button class="rb" id="b-col" title="CanCollide"><svg viewBox="0 0 24 24"><rect x="3" y="8" width="8" height="8"/><rect x="13" y="8" width="8" height="8" stroke-dasharray="2 2"/></svg>Collide</button>
     </div><div class="lbl">Edit</div></div>
-    <div class="grp"><div class="row">
+    <div class="grp" data-page="ui"><div class="row">
       <button class="rb" data-gadd="ScreenGui" title="Insert ScreenGui into StarterGui"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="1"/><path d="M3 9h18"/></svg>ScreenGui</button>
       <button class="rb" data-gadd="Frame" title="Insert Frame"><svg viewBox="0 0 24 24"><rect x="5" y="6" width="14" height="12" rx="1"/></svg>Frame</button>
       <button class="rb" data-gadd="TextLabel" title="Insert TextLabel"><svg viewBox="0 0 24 24"><path d="M6 7h12M12 7v11M9 18h6"/></svg>Label</button>
@@ -188,14 +205,14 @@ body.running #hint,body.running #guiBox{display:none}
       <button class="rb" data-gadd="UIStroke" title="Insert UIStroke into the selected UI object"><svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="2" stroke-width="3"/></svg>UIStroke</button>
       <button class="rb" data-gadd="UIGradient" title="Insert UIGradient into the selected UI object"><svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="1"/><path d="M8 6v12M12 6v12M16 6v12" stroke-dasharray="1 2"/></svg>UIGradient</button>
     </div><div class="lbl">UI</div></div>
-    <div class="grp"><div class="row">
+    <div class="grp" data-page="view"><div class="row">
       <button class="rb" id="b-free" title="Free look (Tab): the mouse is locked so you can look anywhere without holding a button. Esc or Tab to exit."><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>Free look</button>
     </div><div class="lbl">Camera</div></div>
-    <div class="grp"><div class="snap">
+    <div class="grp" data-page="model"><div class="snap">
       <label>Move snap <input type="number" id="snap-move" value="1" min="0" step="0.5"></label>
       <label>Scale snap <input type="number" id="snap-scale" value="1" min="0" step="0.5"></label>
     </div><div class="lbl">Grid</div></div>
-    <div class="grp"><div class="row">
+    <div class="grp" data-page="home on"><div class="row">
       <button class="rb" id="b-undo" title="Undo (Ctrl+Z)"><svg viewBox="0 0 24 24"><path d="M9 7L4 12l5 5M4 12h10a6 6 0 0 1 0 12"/></svg>Undo</button>
       <button class="rb" id="b-redo" title="Redo (Ctrl+Y)"><svg viewBox="0 0 24 24"><path d="M15 7l5 5-5 5M20 12H10a6 6 0 0 0 0 12"/></svg>Redo</button>
     </div><div class="lbl">History</div></div>
