@@ -642,9 +642,10 @@ const rtabs = document.querySelectorAll('#rtabs button');
 const rpages = [...document.querySelectorAll('#ribbon .grp[data-page]')];
 function setRtab(t) {
   rtabs.forEach(b => b.classList.toggle('on', b.dataset.rtab === t));
-  rpages.forEach(g => { g.style.display = (g.dataset.page || '').split(' ')[0] === t ? '' : 'none'; });
+  rpages.forEach(g => { g.style.display = (g.dataset.page || '').split(' ')[0] === t ? 'flex' : 'none'; });   // explicit flex: annars vinner CSS-regeln [data-page]{display:none} over inline ''
 }
 rtabs.forEach(b => b.onclick = () => setRtab(b.dataset.rtab));
+setRtab('home');
 // Drag för att ändra storlek: ribbonens höjd, sidopanelernas bredd och Explorer/Properties-höjd (sparas i webbläsaren)
 (function initResizers() {
   const root = document.documentElement;
