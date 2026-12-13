@@ -1119,10 +1119,10 @@ export function createRbx(ctx) {
     return n;
   };
   rbx.hasScripts = () => { let f = false; for (const k of ROOT_KEYS) walk(map[k], n => { if ((n.cls === 'LocalScript' || n.cls === 'Script') && !n.p.Disabled) f = true; }); return f; };
-  // Kommandorad i utvecklar-konsolen: kör Lua i serverkontext (som Roblox Developer Console)
+  // Kommandorad i utvecklar-konsolen: kör Lua i klientkontext så att game.Players.LocalPlayer finns (som Client-vyn i Roblox Developer Console)
   rbx.eval = src => {
     try {
-      const fn = L.runSource(host, String(src), 'commandbar', { require: makeRequire('server') }, 'server');
+      const fn = L.runSource(host, String(src), 'commandbar', { require: makeRequire('client') }, 'client');
       sched.spawn(fn, [], false, 'commandbar');
       return null;
     } catch (e) { return e instanceof LuaError ? e.value : String(e && e.message || e); }
