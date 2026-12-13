@@ -14,7 +14,10 @@ $ver = max(filemtime(__FILE__), ...array_map('filemtime', glob(__DIR__ . '/js/*.
 :root{--bg:#232527;--panel:#2d2f31;--panel2:#26282a;--line:#111;--hover:#3c3f42;--text:#e6e6e6;--sub:#9a9c9e;--blue:#0a84ff;--sel:#1e4f8f}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font:500 12px/1.3 Montserrat,Arial,sans-serif;user-select:none;-webkit-user-select:none}
-#app{display:grid;grid-template-rows:34px 74px 1fr 22px;height:100%}
+#app{display:grid;grid-template-rows:34px auto var(--ribbon-h,74px) minmax(4px,4px) 1fr 22px;height:100%}
+#rgrip{background:var(--panel);border-bottom:1px solid var(--line);cursor:ns-resize;position:relative}
+#rgrip::after{content:"";position:absolute;left:50%;top:1px;width:36px;height:2px;margin-left:-18px;border-radius:1px;background:#4a4d50}
+#rgrip:hover::after{background:var(--blue)}
 #top{display:flex;align-items:center;gap:4px;padding:0 10px;background:#191b1d;border-bottom:1px solid var(--line)}
 #top b{font-weight:700;margin-right:12px;font-size:13px}
 #top a,#top button{color:var(--text);text-decoration:none;background:none;border:0;padding:6px 10px;border-radius:4px;font:600 12px Montserrat,Arial,sans-serif;cursor:pointer}
@@ -26,10 +29,11 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--
 #rtabs button{border:0;background:none;color:var(--sub);font:700 12px Montserrat,Arial,sans-serif;padding:7px 14px;cursor:pointer;border-radius:6px 6px 0 0}
 #rtabs button:hover{background:var(--hover);color:var(--text)}
 #rtabs button.on{background:var(--card2);color:var(--text)}
-#ribbon{display:flex;align-items:stretch;gap:0;background:var(--panel);border-bottom:1px solid var(--line);padding:4px 6px;overflow-x:auto;overflow-y:hidden}
+#ribbon{display:flex;align-items:stretch;gap:0;background:var(--panel);padding:4px 6px;overflow-x:auto;overflow-y:auto;height:100%}
 #ribbon .grp[data-page]{display:none}
 #ribbon .grp[data-page~="home"]{display:flex}
 body.running #rtabs{pointer-events:none;opacity:.6}
+body.running #rgrip,body.running #sgrip,body.running #pgrip{pointer-events:none}
 .grp{display:flex;flex-direction:column;border-right:1px solid #1d1f21;padding:0 8px;flex:0 0 auto}
 .grp .row{display:flex;gap:2px;flex:1;align-items:center}
 .grp .lbl{text-align:center;color:var(--sub);font-size:10px;padding-top:2px}
@@ -42,7 +46,10 @@ body.running #rtabs{pointer-events:none;opacity:.6}
 .snap input{width:52px}
 input[type=text],input[type=number],select,textarea{background:#1b1d1f;border:1px solid #3d4043;color:var(--text);border-radius:3px;padding:3px 5px;font:500 12px Montserrat,Arial,sans-serif;outline:0;user-select:text;-webkit-user-select:text;min-width:0}
 input:focus,select:focus,textarea:focus{border-color:var(--blue)}
-#main{display:grid;grid-template-columns:1fr 290px;min-height:0}
+#main{display:grid;grid-template-columns:1fr 4px var(--side-w,290px);min-height:0}
+#sgrip{background:var(--panel);border-left:1px solid var(--line);cursor:ew-resize;position:relative}
+#sgrip::after{content:"";position:absolute;top:50%;left:1px;height:36px;width:2px;margin-top:-18px;border-radius:1px;background:#4a4d50}
+#sgrip:hover::after{background:var(--blue)}
 #vp{position:relative;min-width:0;min-height:0;background:#87ceeb}
 #vp canvas{display:block;width:100%;height:100%}
 body.running #ribbon{pointer-events:none}body.running #ribbon .rb{opacity:.35}body.running #ribbon .rb[data-runok]{opacity:1;pointer-events:auto}#top .play.stop{background:#b3261e}
@@ -72,7 +79,10 @@ body.running #hint,body.running #guiBox{display:none}
 .ctx div{padding:6px 10px;border-radius:3px;cursor:pointer}.ctx>div:hover,.ctx .iitem:hover,.ctx .ilist>div.iitem:hover{background:var(--blue)}.ctx.ins>div:hover,.ctx.ins .ilist:hover{background:none}.ctx.ins .iitem:hover{background:var(--blue)}
 .pr .two{display:flex;gap:3px;flex:1}.pr .two input{width:0;flex:1}
 #hint{position:absolute;left:10px;bottom:8px;color:#fff;font-size:11px;text-shadow:0 0 3px #000;pointer-events:none;opacity:.8}
-#side{display:grid;grid-template-rows:minmax(120px,38%) 1fr;min-height:0;background:var(--panel);border-left:1px solid var(--line)}
+#side{display:grid;grid-template-rows:var(--ex-h,38%) 4px minmax(80px,1fr);min-height:0;background:var(--panel)}
+#pgrip{background:var(--panel);border-top:1px solid var(--line);border-bottom:1px solid var(--line);cursor:ns-resize;position:relative}
+#pgrip::after{content:"";position:absolute;top:50%;left:50%;width:36px;height:2px;margin:-1px 0 0 -18px;border-radius:1px;background:#4a4d50}
+#pgrip:hover::after{background:var(--blue)}
 .pn{display:flex;flex-direction:column;min-height:0}
 .pn h3{margin:0;padding:6px 10px;background:#191b1d;font-size:11px;font-weight:700;letter-spacing:.3px;border-bottom:1px solid var(--line)}
 .pn .body{overflow:auto;flex:1;padding:4px 0}
@@ -217,11 +227,14 @@ body.running #hint,body.running #guiBox{display:none}
       <button class="rb" id="b-redo" title="Redo (Ctrl+Y)"><svg viewBox="0 0 24 24"><path d="M15 7l5 5-5 5M20 12H10a6 6 0 0 0 0 12"/></svg>Redo</button>
     </div><div class="lbl">History</div></div>
   </div>
+  <div id="rgrip" title="Drag: resize ribbon · double-click: collapse/expand"></div>
   <div id="main">
     <div id="vp"><div id="worldGuiLayer"></div><div id="guiLayer"></div><div id="guiBox"></div><div id="hint">Left-click + drag: look · W A S D Q E: fly · Tab: free look · Scroll: zoom · Shift: slow · F: focus · 1 Look · 2 Select · 3 Move · 4 Scale · R: rotate</div></div>
+    <div id="sgrip" title="Drag: resize side panels"></div>
     <div id="side">
       <div class="pn"><h3>EXPLORER</h3><div class="body" id="explorer"></div></div>
-      <div class="pn" style="border-top:1px solid #000"><h3>PROPERTIES</h3><div class="body" id="props"></div></div>
+      <div id="pgrip" title="Drag: resize Explorer / Properties"></div>
+      <div class="pn"><h3>PROPERTIES</h3><div class="body" id="props"></div></div>
     </div>
   </div>
   <div id="status"><span id="st-tool"></span><span id="st-sel"></span><span id="st-parts"></span><span id="st-save" style="margin-left:auto"></span></div>

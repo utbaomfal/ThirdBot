@@ -645,6 +645,42 @@ function setRtab(t) {
   rpages.forEach(g => { g.style.display = (g.dataset.page || '').split(' ')[0] === t ? '' : 'none'; });
 }
 rtabs.forEach(b => b.onclick = () => setRtab(b.dataset.rtab));
+// Drag för att ändra storlek: ribbonens höjd, sidopanelernas bredd och Explorer/Properties-höjd (sparas i webbläsaren)
+(function initResizers() {
+  const root = document.documentElement;
+  const px = v => v + 'px';
+  const startDrag = (onMove, onEnd) => {
+    const mv = e => onMove(e);
+    const up = () => { removeEventListener('mousemove', mv); removeEventListener('mouseup', up); if (onEnd) onEnd(); };
+    addEventListener('mousemove', mv); addEventListener('mouseup', up);
+  };
+  const RIBBON_MIN = 30, RIBBON_MAX = 260, SIDE_MIN = 180, SIDE_MAX = 560, EX_MIN = 80;
+  const rawH = parseInt(store.get('st_ribbon_h', '74'), 10);
+  let ribH = clampInt(isNaN(rawH) ? 74 : rawH, 0, RIBBON_MAX);   // 0 = hopfälld (dubbelklick)
+  let sideW = clampInt(parseInt(store.get('st_side_w', '290'), 10) || 290, SIDE_MIN, SIDE_MAX);
+  let exH = clampInt(parseInt(store.get('st_ex_h', '0'), 10) || 0, 0, 100000);
+  function clampInt(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+  function apply() {
+    root.style.setProperty('--ribbon-h', px(ribH));
+    root.style.setProperty('--side-w', px(sideW));
+    if (exH) root.style.setProperty('--ex-h', px(exH)); else root.style.removeProperty('--ex-h');
+  }
+  apply();
+  const grip = $('#rgrip');
+  grip.addEventListener('mousedown', e => {
+    e.preventDefault(); const y0 = e.clientY, h0 = ribH;
+    startDrag(e2 => { ribH = clampInt(h0 + (e2.clientY - y0), RIBBON_MIN, RIBBON_MAX); apply(); }, () => store.set('st_ribbon_h', String(ribH)));
+  });
+  grip.addEventListener('dblclick', () => { ribH = ribH === 0 ? 74 : 0; apply(); store.set('st_ribbon_h', String(ribH)); });
+  $('#sgrip').addEventListener('mousedown', e => {
+    e.preventDefault(); const x0 = e.clientX, w0 = sideW;
+    startDrag(e2 => { sideW = clampInt(w0 - (e2.clientX - x0), SIDE_MIN, SIDE_MAX); apply(); }, () => store.set('st_side_w', String(sideW)));
+  });
+  $('#pgrip').addEventListener('mousedown', e => {
+    e.preventDefault(); const y0 = e.clientY, side = $('#side'), h0 = exH || Math.round(side.getBoundingClientRect().height * 0.38);
+    startDrag(e2 => { exH = clampInt(h0 + (e2.clientY - y0), EX_MIN, side.getBoundingClientRect().height - 60); apply(); }, () => store.set('st_ex_h', String(exH)));
+  });
+})();
 document.querySelectorAll('[data-tool]').forEach(b => b.addEventListener('click', () => setTool(b.dataset.tool)));
 document.querySelectorAll('[data-add]').forEach(b => b.addEventListener('click', () => quickPart(b.dataset.add)));
 document.querySelectorAll('[data-gadd]').forEach(b => b.addEventListener('click', () => quickGui(b.dataset.gadd)));
