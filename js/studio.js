@@ -1327,7 +1327,7 @@ async function renderAllGames() {
 async function start() {
   const edit = new URLSearchParams(location.search).get('edit');
   let loaded = false;
-  if (edit && /^[a-f0-9]{8}$/.test(edit)) {
+  if (edit && /^(?:[a-f0-9]{8}|[0-9]{10})$/.test(edit)) {
     try {
       const j = await (await fetch('api.php?action=get&id=' + edit, { cache: 'no-store' })).json();
       if (j.map) { loadMap(j.map, USER ? edit : null); loaded = true; if (!USER) toast('Log in to publish changes – any logged-in player can edit this game.', 5000); else if (!j.isOwner) toast('Collaborative editing: your changes update this game for everyone.', 5000); }

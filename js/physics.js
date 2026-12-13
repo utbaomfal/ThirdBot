@@ -82,20 +82,24 @@ export function createPhysics(cfg, colliders, characters) {
   // Runda former (bollar/cylindrar). Allt är lokalt – ingen teleportering åt sidan:
   //  boll: ytan är en jämn kurva, så man lyfts upp på den som på terräng (man kan gå på kullar i vilken lutning som helst)
   //  cylinder: platt topp; är kanten högre än ett trappsteg skjuts man ut några decimeter radiellt
-  function resolveRound(b) {
+  function resolveRound(b, dt) {
     const e = b.ell, ox = body.x - e.cx, oz = body.z - e.cz;
     if (b.bottom !== undefined && body.y + H <= b.bottom + 0.01) return;      // går under en svävande form
     const top = e.flat ? e.top : b.hf(body.x, body.z);                        // ytans höjd där spelaren står
-    // "Kommer uppifrån" = vi var på/över YTAN (vid aktuell position – inte formens absoluta topp,
-    // annars skjuts man ut från stora kullar man står och går på) i början av steget, eller står på marken.
+    // "Kommer uppifrån" = vi var på/över ytan redan i FÖREGÅende läge (samma position => man går på kullen,
+    // oavsett lutning eller frame-tid) eller ytan inte stigit mer än ett trappsteg + förflyttningen denna frame.
     // Då får man lyftas upp på ytan. Hoppar man UNDER en form (t.ex. ett träd) lyfts man aldrig upp –
     // då skjuts man ut åt sidan, exakt som Roblox.
-    const fromAbove = body.vy <= 0 && body.py >= top - (body.grounded ? STEP + 0.02 : 0.15);
+    const rise = Math.hypot(body.vx, body.vz) * dt;                           // horisontell förflyttning denna frame
+    const topOld = e.flat ? top : b.hf(body.px, body.pz);                     // ytans höjd där man VAR
+    const fromAbove = body.vy <= 0 &&
+      ((topOld > -1e8 && body.py >= topOld - 0.05) ||
+       body.py >= top - ((body.grounded ? STEP + 0.02 : 0.15) + rise));
     if (e.flat) {
       const A = e.a + R, C = e.c + R, k = Math.hypot(ox / A, oz / C);
       if (k >= 1 || body.y >= top - 0.01) return;
       if (fromAbove) { body.y = top; if (body.vy < 0) body.vy = 0; return; }    // föll ovanifrån: landa på toppen
-      if (body.grounded && top - body.y <= STEP + 0.01) return;             // låg kant = trappsteg (lyfts i vertikala steget)
+      if (body.grounded && top - body.y <= STEP + 0.01 + rise) return;      // låg kant = trappsteg (lyfts i vertikala steget)
       body.x = e.cx + ox / k; body.z = e.cz + oz / k; return;                 // hoppat in underifrån/från sidan: skjut ut radiellt
     }
     if (!(top > -1e8) || body.y >= top - 0.01) return;
@@ -107,6 +111,7 @@ export function createPhysics(cfg, colliders, characters) {
       }
     }
     if (fromAbove && top - body.y <= H) { body.y = top; if (body.vy < 0) body.vy = 0; return; }   // landar på ytan uppifrån
+    if (body.grounded && top - body.y <= STEP + rise) { body.y = top; if (body.vy < 0) body.vy = 0; return; }  // går uppför branta kullar (som Roblox)
     const nxn = ox / (e.a * e.a), nzn = oz / (e.c * e.c), nl = Math.hypot(nxn, nzn) || 1, ux = nxn / nl, uz = nzn / nl;   // för brant/högt: glid längs ytan
     const into = body.vx * ux + body.vz * uz;
     if (into < 0) { body.vx -= into * ux; body.vz -= into * uz; }
@@ -117,10 +122,10 @@ export function createPhysics(cfg, colliders, characters) {
   }
 
   // Skjut ut spelaren ur byggnader (ingen "fastna", man glider längs väggen)
-  function resolveWorld() {
+  function resolveWorld(dt = 1 / 60) {
     for (const b of near(body.x, body.z, R + 2)) {
       if (!cgOk(b)) continue;
-      if (b.ell) { resolveRound(b); continue; }
+      if (b.ell) { resolveRound(b, dt); continue; }
       const nx = clamp(body.x, b.minX, b.maxX), nz = clamp(body.z, b.minZ, b.maxZ);
       const top = b.hf ? b.hf(nx, nz) : b.top;                    // ramper/terräng: ytans höjd där vi är
       if (body.y >= top - 0.01) continue;                         // står på/över ytan
@@ -169,6 +174,7 @@ export function createPhysics(cfg, colliders, characters) {
   function step(dt, inp, others) {
     const b = body;
     b.py = b.y;                                                            // y i början av steget ("kommer uppifrån"-koll)
+    b.px = b.x; b.pz = b.z;                                                // x/z i början av steget (ytan där man VAR)
     const wat = waterAt(b.x, b.z);
     b.water = wat; b.swim = !!wat && b.y + H * 0.45 < wat.y;
 
@@ -195,11 +201,12 @@ export function createPhysics(cfg, colliders, characters) {
 
     const dist = Math.hypot(b.x, b.z);
     if (dist > P.worldRadius) { const k = P.worldRadius / dist; b.x *= k; b.z *= k; }
-    if (K.world) resolveWorld();
+    if (K.world) resolveWorld(dt);
     if (K.players && others.length) resolvePlayers(others);
 
     // --- vertikalt: tyngdkraft + landa på marken/tak ---
-    const oldY = b.py, up = b.grounded ? STEP : 0.01;
+    const oldY = b.py, rise = Math.hypot(b.vx, b.vz) * dt;
+    const up = b.grounded ? STEP + rise : 0.01;                            // ytan får stiga med förflyttningen (branta kullar, lag)
     if (b.swim) {          // simma: flyta vid ytan, Space = upp
       const eq = b.water.y - H * 0.65;
       const tvy = inp.jumpHeld ? 12 : clamp((eq - b.y) * 3, -6, 6);
