@@ -562,7 +562,13 @@ export function createRbx(ctx) {
   charNode.c.push(headNode, torsoNode, laNode, raNode, llNode, rlNode, hrpNode, humNode); for (const c of charNode.c) setParentLink(c, charNode); setParentLink(charNode, wsN);
   hrpNode.virtual = headNode.virtual = true;
   rbx.charNode = charNode;
-  function syncChar() { const b = ctx.body; hrpNode.p.Position = [b.x, b.y + 3, b.z]; headNode.p.Position = [b.x, b.y + 4.5, b.z]; for (const [n, dx, dy] of LIMBS) n.p.Position = [b.x + dx, b.y + dy, b.z]; }
+  // Optimerat: atervanvander 7 persistenta position-arrayer istaellet foer att allokera 7 nya per frame
+  // (Lua laeser alltid en kopia via new Vector3(...), sa inga externe referenser haengs upp i arrayerna).
+  const _charPos = [[hrpNode, 0, 3], [headNode, 0, 4.5], ...LIMBS].map(([n, dx, dy]) => ({ n, dx, dy, arr: n.p.Position }));
+  function syncChar() {
+    const b = ctx.body;
+    for (const e of _charPos) { const a = e.arr; a[0] = b.x + e.dx; a[1] = b.y + e.dy; a[2] = b.z; e.n.p.Position = a; }
+  }
 
   // ---- träd: skapa, föräldra, förstör
   function setParent(n, par) {
@@ -579,6 +585,7 @@ export function createRbx(ctx) {
     const as = n.__w && n.__w.sigs.get('AncestryChanged'); if (as) as.fire(wrap(n), par ? wrap(par) : undefined);
   }
   function treeChanged(n, oldP, newP) {
+    touchCache = null;
     const cats = new Set(); (function go(x) { const c = SCHEMA.classes[x.cls]; cats.add(x.cls); if (c) cats.add(c.cat); for (const k of x.c) go(k); })(n);
     const inRoot = (p, r) => { for (let a = p; a; a = a.__par) if (a === r) return true; return false; };
     const touchesWs = inRoot(oldP, wsN) || inRoot(newP, wsN), touchesSg = inRoot(oldP, sgN) || inRoot(newP, sgN);
@@ -591,6 +598,7 @@ export function createRbx(ctx) {
     for (const c of n.c.slice()) destroyNode(c);
     const s = n.__w && n.__w.sigs.get('Destroying'); if (s) s.fire();
     if (n.__par) { const old = n.__par; const i = old.c.indexOf(n); if (i >= 0) old.c.splice(i, 1); setParentLink(n, null); treeChanged(n, old, null); if (old.__w) { const cs = old.__w.sigs.get('ChildRemoved'); if (cs) cs.fire(wrap(n)); } }
+    touchCache = null;
     n.destroyed = true; if (n.audio) n.audio.pause();
     if (n.__w) { for (const sig of n.__w.sigs.values()) { sig.conns.length = 0; sig.waiters.length = 0; } }
     if ((n.cls === 'LocalScript' || n.cls === 'Script') && n.threads) for (const t of n.threads) t.status = 'dead';
@@ -716,7 +724,7 @@ export function createRbx(ctx) {
     IsKeyDown: (self, k) => !!(k instanceof EnumItem && keysDown.has(k.name)), GetMouseLocation: () => new Vector2(mouse.x, mouse.y), GetMouseDelta: () => new Vector2(mouse.dx, mouse.dy), GetFocusedTextBox: () => undefined, IsMouseButtonPressed: (self, b) => mouseDown.has(b.name), GetKeysPressed: () => LuaTable.from([]),
     GetGamepadConnected: () => false, GetConnectedGamepads: () => LuaTable.from([]),
     BindAction: (self, name, fn, touch, ...keys) => { actions.set(name, { fn, keys: keys.map(k => k instanceof EnumItem ? k.name : null).filter(Boolean) }); }, UnbindAction: (self, name) => { actions.delete(name); },
-    BindToRenderStep: (self, name, prio, fn) => { renderSteps.set(name, { prio, fn }); }, UnbindFromRenderStep: (self, name) => { renderSteps.delete(name); },
+    BindToRenderStep: (self, name, prio, fn) => { renderSteps.set(name, { prio, fn }); renderSorted = null; }, UnbindFromRenderStep: (self, name) => { renderSteps.delete(name); renderSorted = null; },
     IsClient: () => curCtx() !== 'server', IsServer: () => curCtx() === 'server', IsStudio: () => false, IsRunning: () => true, IsRunMode: () => true,
     Create: (self, inst, info, goals) => makeTween(inst, info, goals), GetValue: (self, a, st, dir) => ease(st.name, dir.name, a),
     SetCore: () => { }, GetCore: () => undefined, SetCoreGuiEnabled: () => { }, GetGuiInset: () => [new Vector2(0, 36), new Vector2(0, 0)],
@@ -950,6 +958,7 @@ export function createRbx(ctx) {
   // ---- input
   const keysDown = new Set(), mouseDown = new Set(); const mouse = { x: 0, y: 0, dx: 0, dy: 0 };
   const actions = new Map(), renderSteps = new Map();
+  let renderSorted = null, renderSortedN = -1;
   class InputObject extends RData {
     constructor(type, key, state, x, y, dx = 0, dy = 0, z = 0) { super(); Object.assign(this, { type, key, state, x, y, dx, dy, z }); }
     get ltypeof() { return 'InputObject'; }
@@ -981,7 +990,8 @@ export function createRbx(ctx) {
     addEventListener('keyup', e => { const name = keyName(e.code); keysDown.delete(name); const proc = typing(); fireInput('InputEnded', new InputObject('Keyboard', name, 'End', mouse.x, mouse.y), proc);
       if (!proc) for (const a of actions.values()) if (a.keys.includes(name)) sched.spawn(a.fn, [a.name || '', enumItem('UserInputState', 'End'), new InputObject('Keyboard', name, 'End', mouse.x, mouse.y)]); }, true);
     addEventListener('blur', () => keysDown.clear());
-    addEventListener('mousemove', e => { mouse.dx = e.movementX || 0; mouse.dy = e.movementY || 0; mouse.x = e.clientX; mouse.y = e.clientY; const w = mouseObj.s && mouseObj.s.Move; if (w) w.fire(); fireInput('InputChanged', new InputObject('MouseMovement', null, 'Change', e.clientX, e.clientY, mouse.dx, mouse.dy), e.target !== ctx.canvas); }, true);
+    // Optimerat: musroerelser (upp till 1000+ events/s) skapar bara InputObject naer naagon lyssnar pa InputChanged
+    addEventListener('mousemove', e => { mouse.dx = e.movementX || 0; mouse.dy = e.movementY || 0; mouse.x = e.clientX; mouse.y = e.clientY; const w = mouseObj.s && mouseObj.s.Move; if (w) w.fire(); const sg = uisW().sig('InputChanged'); if (sg.active) sg.fire(new InputObject('MouseMovement', null, 'Change', e.clientX, e.clientY, mouse.dx, mouse.dy), e.target !== ctx.canvas); }, true);
     addEventListener('mousedown', e => {
       const t = mouseTypeOf(e.button); mouseDown.add(t); mouse.x = e.clientX; mouse.y = e.clientY; const proc = e.target !== ctx.canvas;
       fireInput('InputBegan', new InputObject(t, null, 'Begin', e.clientX, e.clientY), proc);
@@ -1011,13 +1021,18 @@ export function createRbx(ctx) {
   };
 
   // ---- Touched (spelarkroppen mot delar)
+  // Optimerat: flata listan av delar cachas (byggs om naer traet aendras via treeChanged/rescan)
+  // istaellet foer att rekursivt ga igenom hela Workspace varje frame.
   const touching = new Set();
+  let touchCache = null;
+  const touchList = () => { if (!touchCache) { touchCache = []; walk(map.workspace, n => { if (isPartCls(n.cls)) touchCache.push(n); }); } return touchCache; };
   function touchCheck() {
     const b = ctx.body, R = ctx.R, H = ctx.H; const hrp = wrap(hrpNode);
     const test = n => { if (!n.__w) return; const ts = n.__w.sigs.get('Touched'), te = n.__w.sigs.get('TouchEnded'); if (!(ts && ts.active) && !(te && te.active) && !touching.has(n)) return; if (n.p.CanTouch === false) return; const P = n.p.Position, S = n.p.Size;
       const hit = b.x + R > P[0] - S[0] / 2 && b.x - R < P[0] + S[0] / 2 && b.z + R > P[2] - S[2] / 2 && b.z - R < P[2] + S[2] / 2 && b.y + H > P[1] - S[1] / 2 - 0.02 && b.y < P[1] + S[1] / 2 + 0.05;
       if (hit && !touching.has(n)) { touching.add(n); if (ts) ts.fire(hrp); } else if (!hit && touching.has(n)) { touching.delete(n); if (te) te.fire(hrp); } };
-    walk(map.workspace, n => { if (isPartCls(n.cls)) test(n); });
+    const list = touchList();
+    for (let i = 0; i < list.length; i++) test(list[i]);
   }
 
   // ---- globals i Lua
@@ -1089,6 +1104,7 @@ export function createRbx(ctx) {
   let known = new Set();
   const allNodes = () => { const s = new Set(); for (const k of ROOT_KEYS) walk(map[k], x => s.add(x)); return s; };
   rbx.rescan = () => {
+    touchCache = null;
     linkTree(map.workspace, wsN); linkTree(map.startergui, sgN); linkTree(map.serverscriptservice, sssN); linkTree(map.replicatedstorage, rsN); linkTree(map.serverstorage, ssN);
     const now = allNodes();
     for (const n of known) if (!now.has(n)) { n.destroyed = true; if (n.threads) for (const t of n.threads) t.status = 'dead'; if (n.audio) n.audio.pause(); }
@@ -1134,9 +1150,12 @@ export function createRbx(ctx) {
     const hb = services.RunService.__w; const rsw = wrap(services.RunService);
     const rs = rsw.sigs.get('RenderStepped'); if (rs && rs.active) rs.fire(dt);
     const pr = rsw.sigs.get('PreRender'); if (pr && pr.active) pr.fire(dt);
-    if (renderSteps.size) for (const [, s] of [...renderSteps].sort((a, b) => a[1].prio - b[1].prio)) sched.spawn(s.fn, [dt]);
+    if (renderSteps.size) {                                  // sorterad lista cachas (byggs bara naer uppsaettningen aendras)
+      if (!renderSorted || renderSortedN !== renderSteps.size) { renderSorted = [...renderSteps.values()].sort((a, b) => a.prio - b.prio); renderSortedN = renderSteps.size; }
+      for (const s of renderSorted) sched.spawn(s.fn, [dt]);
+    } else renderSorted = null;
     const st = rsw.sigs.get('Stepped'); if (st && st.active) st.fire(sched.time, dt);
-    for (const t of [...tweens]) t.step(dt);
+    if (tweens.size) for (const t of [...tweens]) t.step(dt);
     touchCheck();
     const h = rsw.sigs.get('Heartbeat'); if (h && h.active) h.fire(dt);
     const ps = rsw.sigs.get('PostSimulation'); if (ps && ps.active) ps.fire(dt); const pre = rsw.sigs.get('PreSimulation'); if (pre && pre.active) pre.fire(dt);

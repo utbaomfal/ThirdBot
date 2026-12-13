@@ -407,7 +407,10 @@ export function buildWorld(scene, map) {
 const rgba = (hex, a) => { const v = parseInt(hex.slice(1), 16); return `rgba(${v >> 16},${(v >> 8) & 255},${v & 255},${a})`; };
 const udimCss = (s, o) => `calc(${s * 100}% + ${o}px)`;
 const vpCache = new Map();    // ViewportFrame-canvas per id (återanvänds så att WebGL-kontexter inte läcker)
+let vpT = 0;                  // optimering: varje ViewportFrame är en hel WebGL-render – kör max 20 ggr/s
 export function tickViewports(t) {
+  if (t - vpT < 0.05) return;
+  vpT = t;
   for (const v of vpCache.values()) {
     if (!v.canvas.isConnected) continue;
     if (v.spin) v.group.rotation.y = t * v.spin;
@@ -682,7 +685,7 @@ export const V = {
   add: (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
   mul: (a, k) => [a[0] * k, a[1] * k, a[2] * k], dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
   cross: (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]],
-  len: a => Math.hypot(a[0], a[1], a[2]), norm: a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; },
+  len: a => Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]), norm: a => { const l = Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; },
 };
 // Kamera: { pos:[x,y,z], yaw, pitch (positivt = uppåt), fov (grader, vertikalt) }
 export function camBasis(c) {

@@ -25,7 +25,7 @@ export function createSounds(map, isPart, walk) {
     for (const n of active) {
       const a = n.audio; if (!a || n.destroyed || (a.paused && !pending.has(n))) { active.delete(n); continue; }
       const part = partOf(n); let g = 1;
-      if (part) { const d = Math.hypot(part.x - cam.x, part.y - cam.y, part.z - cam.z), mn = n.p.RollOffMinDistance ?? 10, mx = Math.max(mn + 1, n.p.RollOffMaxDistance ?? 100); g = d <= mn ? 1 : d >= mx ? 0 : 1 - (d - mn) / (mx - mn); }
+      if (part) { const px = part.x - cam.x, py = part.y - cam.y, pz = part.z - cam.z, d = Math.sqrt(px * px + py * py + pz * pz), mn = n.p.RollOffMinDistance ?? 10, mx = Math.max(mn + 1, n.p.RollOffMaxDistance ?? 100); g = d <= mn ? 1 : d >= mx ? 0 : 1 - (d - mn) / (mx - mn); }
       a.volume = clamp(n.p.Volume * g * (window.__masterVol ?? 1), 0, 1);
     }
   }

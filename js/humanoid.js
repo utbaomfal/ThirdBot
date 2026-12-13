@@ -149,7 +149,7 @@ export function createHealthUI(THREE, camera, nameTagShown) {
     const fill = document.createElement('div');
     Object.assign(fill.style, { height: '100%', width: '100%', background: '#4cd964', transformOrigin: 'left', borderRadius: '4px', boxShadow: 'inset 0 1px 0 rgba(255,255,255,.45)' });
     bg.appendChild(fill); el.appendChild(bg); layer.appendChild(el);
-    return { el, fill, f: 1, name };
+    return { el, fill, f: 1, name, lastF: -1 };
   }
   // target: { key, x, y, z (huvudhöjd), hp, max, name, self }
   function place(t, dist) {
@@ -163,7 +163,9 @@ export function createHealthUI(THREE, camera, nameTagShown) {
     if (hide || v.z > 1) { b.el.style.display = 'none'; return; }
     b.el.style.display = 'block';
     b.el.style.transform = `translate(${(v.x * 0.5 + 0.5) * innerWidth}px,${(-v.y * 0.5 + 0.5) * innerHeight}px)`;
-    b.fill.style.transform = `scaleX(${b.f})`; b.fill.style.background = barColor(b.f);
+    // optimerat: DOM-skrivningarna för färg/skalning görs bara när värdet faktiskt ändrats
+    const f = Math.round(b.f * 200) / 200;
+    if (f !== b.lastF) { b.lastF = f; b.fill.style.transform = `scaleX(${b.f})`; b.fill.style.background = barColor(b.f); }
   }
   function begin() { for (const b of bars.values()) b.seen = false; }
   function end() { for (const [k, b] of bars) if (!b.seen) { b.el.remove(); bars.delete(k); } }
@@ -174,7 +176,7 @@ export function createHealthUI(THREE, camera, nameTagShown) {
   hud.innerHTML = '<div style="position:relative;height:20px;background:#66737a;border:3px solid #1c2b33;border-radius:12px;overflow:hidden;box-shadow:0 0 0 1px rgba(255,255,255,.18)"><div data-f style="position:absolute;inset:0;background:#4cd964;transform-origin:left;border-radius:9px;box-shadow:inset 0 2px 0 rgba(255,255,255,.4)"></div><div data-t style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-shadow:0 0 3px #000,0 0 3px #000">100</div></div>';
   document.body.appendChild(hud);
   const hudF = hud.querySelector('[data-f]'), hudT = hud.querySelector('[data-t]');
-  let hf = 1, flash = 0, lastHp = 100;
+  let hf = 1, flash = 0, lastHp = 100, lastFh = -1, lastTh = '', lastOp = -1;
   const dmg = document.createElement('div');   // röd blink vid skada
   Object.assign(dmg.style, { position: 'fixed', inset: 0, pointerEvents: 'none', zIndex: 6, boxShadow: 'inset 0 0 120px 30px rgba(255,0,0,.7)', opacity: 0 });
   document.body.appendChild(dmg);
@@ -182,10 +184,14 @@ export function createHealthUI(THREE, camera, nameTagShown) {
   function updateHud(hp, max, dt, dead) {
     const goal = clamp(hp / max, 0, 1);
     hf += (goal - hf) * Math.min(1, dt * 8);
-    hudF.style.transform = `scaleX(${hf})`; hudF.style.background = barColor(hf);
-    hudT.textContent = dead ? 'Dead' : Math.ceil(hp);
+    // optimerat: DOM-skrivningar bara när visat värde ändrats (annars layout/invalidering per frame)
+    const fh = Math.round(hf * 200) / 200, th = dead ? 'Dead' : String(Math.ceil(hp));
+    if (fh !== lastFh) { lastFh = fh; hudF.style.transform = `scaleX(${hf})`; hudF.style.background = barColor(hf); }
+    if (th !== lastTh) { lastTh = th; hudT.textContent = th; }
     if (hp < lastHp - 0.5) flash = 1; lastHp = hp;
-    flash = Math.max(0, flash - dt * 2.2); dmg.style.opacity = String(dead ? 0.55 : flash * 0.8);
+    flash = Math.max(0, flash - dt * 2.2);
+    const op = dead ? 0.55 : Math.round(flash * 0.8 * 100) / 100;
+    if (op !== lastOp) { lastOp = op; dmg.style.opacity = String(op); }
   }
   return { place, begin, end, updateHud, setHudVisible: on => { hud.style.display = on ? '' : 'none'; } };
 }

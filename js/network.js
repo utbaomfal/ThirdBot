@@ -68,7 +68,8 @@ export function createNetwork(cfg, characters, identity, onError, onChat, itemsM
     o.seat = +data.sd || 0; o.pnum = data.num;
     if (typeof data.hp === 'number') { o.hp = Math.max(0, Math.min(1e6, data.hp)); o.mh = Math.max(1, Math.min(1e6, +data.mh || 100)); }
     if (Array.isArray(data.c)) for (const m of data.c.slice(0, 3)) if (typeof m === 'string' && m.trim()) onChat?.(o.name, m.slice(0, 200), o.avatar, o.uid);
-    if (Array.isArray(data.eq) && itemsMod) itemsMod.applyEquipped(o.avatar, data.eq.slice(0, 12).map(x => +x || 0));   // utrustning: renderas identiskt hos alla klienter
+    // Optimerat: utrustning appliceras bara när den faktiskt ändrats (den skickas i vart positionspaket, 10/s)
+    if (Array.isArray(data.eq) && itemsMod) { const sig = data.eq.slice(0, 12).join(','); if (sig !== o.eqS) { o.eqS = sig; itemsMod.applyEquipped(o.avatar, data.eq.slice(0, 12).map(x => +x || 0)); } }
     for (const s of data.s.slice(0, 16)) { // [t, x, y, z, ry, fas, flaggor]
       const d = recv - s[0];                // min-filter: tar bort nätverks-jitter från avsändarens klocka
       if (o.off === null || d < o.off) o.off = d; else o.off += (d - o.off) * 0.005;
@@ -90,11 +91,11 @@ export function createNetwork(cfg, characters, identity, onError, onChat, itemsM
   const CULL2 = 150 * 150;               // spellare längre bort än 150 studs uppdateras inte (prestanda, som Roblox LOD)
   function updateRemotes(dt, nowMs, viewPos) {
     const rt = nowMs / 1000 - N.interpDelay;
-    for (const [id, o] of others) {
-      if (nowMs - o.lastSeen > N.timeout) { remove(id); continue; }
-      const sn = o.snaps, len = sn.length; if (!len) continue;
+    others.forEach((o, id) => {           // forEach: ingen entry-array per spelare per frame
+      if (nowMs - o.lastSeen > N.timeout) { remove(id); return; }
+      const sn = o.snaps, len = sn.length; if (!len) return;
       const av = o.avatar, last = sn[len - 1];
-      if (viewPos) { const dx = last.x - viewPos.x, dz = last.z - viewPos.z; if (dx * dx + dz * dz > CULL2) { if (av.visible) av.visible = false; continue; } }
+      if (viewPos) { const dx = last.x - viewPos.x, dz = last.z - viewPos.z; if (dx * dx + dz * dz > CULL2) { if (av.visible) av.visible = false; return; } }
       if (!av.visible) av.visible = true;
       let x, y, z, ry, phase, moving, air, rising;
       if (rt >= last.t) { ({ x, y, z, ry, phase, moving, air, rising } = last); }
@@ -111,7 +112,7 @@ export function createNetwork(cfg, characters, identity, onError, onChat, itemsM
       u.lay = (u.lay || 0) + ((dead ? 1 : 0) - (u.lay || 0)) * Math.min(1, dt * 8);
       av.rotation.order = 'YXZ'; av.position.set(x, y + u.lay * 0.5, z); av.rotation.y = ry; av.rotation.x = -u.lay * Math.PI / 2;
       characters.animateChar(av, dt, dead ? 'idle' : o.seat ? 'sit' : air ? (rising ? 'jump' : 'fall') : moving ? 'walk' : 'idle', 0, phase);
-    }
+    });
   }
 
   // Anropas varje frame. st = { x, y, z, ry, phase, moving, air }, viewPos = kamerans position (för culling)

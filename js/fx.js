@@ -54,11 +54,19 @@ class Emitter {
 export function createFx(scene, entries, meshOf, findPart) {
   const runners = [], disposers = [];
   let lights = 0;
+  // Optimerat: två scratch-objekt som alterneras (Beam behöver två samtidigt) – inga arrayer per frame.
+  // OBS: resultatet gäller bara tills nästa live()-anrop – spara undan värden (t.ex. Explosionens center) med slice().
+  const _lv = [{ c: [0, 0, 0], e: [0, 0, 0] }, { c: [0, 0, 0], e: [0, 0, 0] }];
+  let _lvi = 0;
   const live = part => {          // delens mittpunkt + halva storlek (följer delen om den faller)
-    const m = meshOf && meshOf.get(part);
-    return { c: m ? [m.position.x, m.position.y, m.position.z] : [part.x, part.y, part.z], e: [part.sx / 2, part.sy / 2, part.sz / 2] };
+    const m = meshOf && meshOf.get(part), s = _lv[_lvi]; _lvi ^= 1;
+    const c = s.c;
+    if (m) { c[0] = m.position.x; c[1] = m.position.y; c[2] = m.position.z; } else { c[0] = part.x; c[1] = part.y; c[2] = part.z; }
+    s.e[0] = part.sx / 2; s.e[1] = part.sy / 2; s.e[2] = part.sz / 2;
+    return s;
   };
-  const anchorOf = (e) => e.part ? () => live(e.part) : () => ({ c: [...(e.inst.p.Position || [0, 5, 0])], e: [0.2, 0.2, 0.2] });
+  const anchorOf = (e) => e.part ? () => live(e.part) : () => { const s = _lv[_lvi]; _lvi ^= 1; const P = e.inst.p.Position || [0, 5, 0]; s.c[0] = P[0]; s.c[1] = P[1]; s.c[2] = P[2]; s.e[0] = 0.2; s.e[1] = 0.2; s.e[2] = 0.2; return s; };
+  const _E0 = [0, 0, 0];          // återanvänds av Explosion (ext behöver aldrig ändras)
 
   for (const e of entries) {
     const n = e.inst, p = n.p, get = anchorOf(e);
@@ -88,12 +96,12 @@ export function createFx(scene, entries, meshOf, findPart) {
         runners.push(dt => {
           timer -= dt;
           if (timer <= 0 && t < 0 && p.Visible) {
-            const a = get(); center = a.c; t = 0;
+            const a = get(); center = a.c.slice(); t = 0;        // kopia: scratchen återanvänds av andra effekter
             for (let i = 0; i < 40 + R * 12; i++) em.spawn(center, [0, 0, 0]);
             timer = p.Repeat > 0 ? p.Repeat : 1e9;
           }
           if (t >= 0) { t += dt; const k = Math.min(1, t / 0.4); ball.visible = k < 1; ball.position.set(...center); ball.scale.setScalar(Math.max(0.01, R * (0.2 + 0.8 * Math.sqrt(k)))); ball.material.opacity = 0.55 * (1 - k); if (k >= 1) t = -1; }
-          em.step(dt, center, [0, 0, 0], false);
+          em.step(dt, center, _E0, false);
         });
         disposers.push(() => { em.dispose(); scene.remove(ball); ball.material.dispose(); ball.geometry.dispose(); }); break;
       }
