@@ -30,7 +30,7 @@ jobs:
           port: 21
           local-dir: ./
           server-dir: /htdocs/
-          dry-run: true
+          dry-run: false
           exclude: |
             **/.git*
             **/.git*/**
