@@ -32,19 +32,20 @@ const CG = {
   names: new Set(['Default']),
   pair: new Map(),                       // 'a|b' (sorterat) -> bool. Saknas nyckel = kolliderar (som Roblox)
   playerGroup: 'Default',                // karaktärernas grupp
+  version: 0,                            // ökas när matrisen ändras (ogiltigförklarar per-kollider-cachen)
   key: (a, b) => (a < b ? a + '|' + b : b + '|' + a),
   register(name) {
     name = String(name || '').slice(0, 100);
     if (!name) throw new Error('Collision group name cannot be empty');
     if (CG.names.has(name)) throw new Error(`Collision group "${name}" is already registered`);
-    CG.names.add(name); return name;
+    CG.names.add(name); CG.version++; return name;
   },
   collidable(a, b) {
     if (a === undefined || b === undefined) return true;
     if (!CG.names.has(a) || !CG.names.has(b)) return true;   // oregistrerade grupper: Default-beteende
     const v = CG.pair.get(CG.key(a, b)); return v === undefined ? true : v;
   },
-  setCollidable(a, b, on) { CG.pair.set(CG.key(a, b), !!on); },
+  setCollidable(a, b, on) { CG.pair.set(CG.key(a, b), !!on); CG.version++; },
   isCollidable(a, b) { return CG.collidable(a, b); },
 };
 
@@ -55,26 +56,41 @@ export function createPhysics(cfg, colliders, characters) {
   body.py = 0;                             // y i början av steget (används för "kommer uppifrån"-kollen)
 
   // Spatial grid: möjliggör stora kartor (tusentals delar) utan att loopen blir långsam.
+  // Optimerat: ingen array-allokering per anrop (en återanvänd scratch-lista + stämpel för dedupe),
+  // vattenkolliderrna precachas och collision group-kollen cachas per kollider (ogiltigförklaras när
+  // matrisen ändras – se CG.version).
   const CELL = 16, grid = new Map();
-  let gridLen = -1, gridTick = 0;
+  let gridLen = -1, gridTick = 0, nearStamp = 0, nearOut = [];
+  let waterCols = [];
   const cKey = (cx, cz) => cx + ',' + cz;
   function rebuildGrid() {
     grid.clear(); gridLen = colliders.length;
+    waterCols = [];
     for (const c of colliders) {
+      if (c.water !== undefined) waterCols.push(c);
       const x0 = Math.floor(c.minX / CELL), x1 = Math.floor(c.maxX / CELL), z0 = Math.floor(c.minZ / CELL), z1 = Math.floor(c.maxZ / CELL);
       for (let cx = x0; cx <= x1; cx++) for (let cz = z0; cz <= z1; cz++) {
         const k = cKey(cx, cz); let a = grid.get(k); if (!a) grid.set(k, a = []); a.push(c);
       }
     }
   }
-  function near(x, z, rad) {              // kolliderare nära (x, z) inom rad
-    if (gridLen !== colliders.length || (gridTick++ & 63) === 0) rebuildGrid();
-    const out = [];
+  const sqrt2 = (a, b) => Math.sqrt(a * a + b * b);   // Math.hypot utan vararg-dukning (heta vaegar)
+
+  function near(x, z, rad) {              // kolliderare nära (x, z) inom rad (återanvänder samma lista –
+    if (gridLen !== colliders.length || (gridTick++ & 63) === 0) rebuildGrid();   //  anropa inte near igen förrän loopen är klar)
+    nearOut.length = 0;
+    const st = ++nearStamp;
     const x0 = Math.floor((x - rad) / CELL), x1 = Math.floor((x + rad) / CELL), z0 = Math.floor((z - rad) / CELL), z1 = Math.floor((z + rad) / CELL);
-    for (let cx = x0; cx <= x1; cx++) for (let cz = z0; cz <= z1; cz++) { const a = grid.get(cKey(cx, cz)); if (a) for (const c of a) if (!out.includes(c)) out.push(c); }
-    return out;
+    for (let cx = x0; cx <= x1; cx++) for (let cz = z0; cz <= z1; cz++) {
+      const a = grid.get(cKey(cx, cz)); if (!a) continue;
+      for (let i = 0; i < a.length; i++) { const c = a[i]; if (c._ns !== st) { c._ns = st; nearOut.push(c); } }
+    }
+    return nearOut;
   }
-  const cgOk = c => CG.collidable(CG.playerGroup, c.group || 'Default');
+  const cgOk = c => {                                    // cachad koll: bara strängjämförelser när matrisen ändrats
+    if (c._cgV !== CG.version) { c._cgV = CG.version; c._cgOk = CG.collidable(CG.playerGroup, c.group || 'Default'); }
+    return c._cgOk;
+  };
 
   const FLOOR = cfg.world && cfg.world.floor === null ? -1e9 : 0; // null = inget golv (fall ner i tomrummet)
   function spawn(x, z, y = 0) { Object.assign(body, { x, y, z, vx: 0, vy: 0, vz: 0, grounded: true, jumps: 0 }); }
@@ -90,13 +106,13 @@ export function createPhysics(cfg, colliders, characters) {
     // oavsett lutning eller frame-tid) eller ytan inte stigit mer än ett trappsteg + förflyttningen denna frame.
     // Då får man lyftas upp på ytan. Hoppar man UNDER en form (t.ex. ett träd) lyfts man aldrig upp –
     // då skjuts man ut åt sidan, exakt som Roblox.
-    const rise = Math.hypot(body.vx, body.vz) * dt;                           // horisontell förflyttning denna frame
+    const rise = sqrt2(body.vx, body.vz) * dt;                           // horisontell förflyttning denna frame
     const topOld = e.flat ? top : b.hf(body.px, body.pz);                     // ytans höjd där man VAR
     const fromAbove = body.vy <= 0 &&
       ((topOld > -1e8 && body.py >= topOld - 0.05) ||
        body.py >= top - ((body.grounded ? STEP + 0.02 : 0.15) + rise));
     if (e.flat) {
-      const A = e.a + R, C = e.c + R, k = Math.hypot(ox / A, oz / C);
+      const A = e.a + R, C = e.c + R, k = sqrt2(ox / A, oz / C);
       if (k >= 1 || body.y >= top - 0.01) return;
       if (fromAbove) { body.y = top; if (body.vy < 0) body.vy = 0; return; }    // föll ovanifrån: landa på toppen
       if (body.grounded && top - body.y <= STEP + 0.01 + rise) return;      // låg kant = trappsteg (lyfts i vertikala steget)
@@ -115,11 +131,11 @@ export function createPhysics(cfg, colliders, characters) {
     // bara stigit ett trappsteg) => lyfts upp på ytan. Hopp uppför/längs kullen fortsätter obehindrat.
     const along = (topOld > -1e8 && body.py >= topOld - 0.05) || (body.grounded && top - body.y <= STEP + rise);
     if (along && top - body.y <= H) { body.y = top; if (body.vy < 0) body.vy = 0; return; }
-    const nxn = ox / (e.a * e.a), nzn = oz / (e.c * e.c), nl = Math.hypot(nxn, nzn) || 1, ux = nxn / nl, uz = nzn / nl;   // för brant/högt: glid längs ytan
+    const nxn = ox / (e.a * e.a), nzn = oz / (e.c * e.c), nl = sqrt2(nxn, nzn) || 1, ux = nxn / nl, uz = nzn / nl;   // för brant/högt: glid längs ytan
     const into = body.vx * ux + body.vz * uz;
     if (into < 0) { body.vx -= into * ux; body.vz -= into * uz; }
     // hoppat in från sidan i en rund form: glid + gradvis utskjutning åt kanten (max ~0.4 studs/frame) – ALDRIG teleport
-    const k2 = Math.hypot(ox / e.a, oz / e.c);
+    const k2 = sqrt2(ox / e.a, oz / e.c);
     if (k2 > 1e-6 && k2 < 1) { pushOut(e, ox, oz, k2, rise); return; }
     const rem = Math.min(R, 0.5); body.x += ux * rem * 0.25; body.z += uz * rem * 0.25;
   }
@@ -128,7 +144,7 @@ export function createPhysics(cfg, colliders, characters) {
   // aldrig ett stort hopp: det kändes som en teleport bakåt när man hoppade in i kullar.
   function pushOut(e, ox, oz, k, rise) {
     const tx = e.cx + ox / k * 1.002, tz = e.cz + oz / k * 1.002;
-    const d = Math.hypot(tx - body.x, tz - body.z);
+    const d = sqrt2(tx - body.x, tz - body.z);
     const st = Math.min(d, 0.4 + rise);
     if (d > 1e-6) { body.x += (tx - body.x) / d * st; body.z += (tz - body.z) / d * st; }
   }
@@ -172,12 +188,17 @@ export function createPhysics(cfg, colliders, characters) {
     }
   }
 
-  // Vatten: Terrain med WaterLevel > 0 – vattnet finns där marken ligger under vattennivån
+  // Vatten: Terrain med WaterLevel > 0 – vattnet finns där marken ligger under vattennivån.
+  // (söker bara i de precachade vattenkolliderarna – brukar vara 0–1 st, inte hela kartan)
+  // Returnerar ett DELAT resultatobjekt (ingen allokering per anrop) – läs fälten direkt.
+  const waterBest = { y: 0, color: null, tr: 0 };
   function waterAt(x, z) {
     let best = null;
-    for (const c of colliders) {
-      if (c.water === undefined || x < c.minX || x > c.maxX || z < c.minZ || z > c.maxZ) continue;
-      if (c.hf(x, z) < c.water && (!best || c.water > best.y)) best = { y: c.water, color: c.waterColor, tr: c.waterTr };
+    for (const c of waterCols) {
+      if (x < c.minX || x > c.maxX || z < c.minZ || z > c.maxZ) continue;
+      if (c.hf(x, z) < c.water && (!best || c.water > best.y)) {
+        waterBest.y = c.water; waterBest.color = c.waterColor; waterBest.tr = c.waterTr; best = waterBest;
+      }
     }
     return best;
   }
@@ -206,18 +227,18 @@ export function createPhysics(cfg, colliders, characters) {
     if (P.acceleration <= 0 && (b.grounded || P.airControl >= 1)) { b.vx = tvx; b.vz = tvz; }
     else {
       const maxStep = (P.acceleration > 0 ? P.acceleration : 1e9) * (b.grounded ? 1 : P.airControl) * dt;
-      const ex = tvx - b.vx, ez = tvz - b.vz, len = Math.hypot(ex, ez);
+      const ex = tvx - b.vx, ez = tvz - b.vz, len = sqrt2(ex, ez);
       if (len <= maxStep) { b.vx = tvx; b.vz = tvz; } else { b.vx += ex / len * maxStep; b.vz += ez / len * maxStep; }
     }
     b.x += b.vx * dt; b.z += b.vz * dt;
 
-    const dist = Math.hypot(b.x, b.z);
+    const dist = sqrt2(b.x, b.z);
     if (dist > P.worldRadius) { const k = P.worldRadius / dist; b.x *= k; b.z *= k; }
     if (K.world) resolveWorld(dt);
     if (K.players && others.length) resolvePlayers(others);
 
     // --- vertikalt: tyngdkraft + landa på marken/tak ---
-    const oldY = b.py, rise = Math.hypot(b.vx, b.vz) * dt;
+    const oldY = b.py, rise = sqrt2(b.vx, b.vz) * dt;
     const up = b.grounded ? STEP + rise : 0.01;                            // ytan får stiga med förflyttningen (branta kullar, lag)
     if (b.swim) {          // simma: flyta vid ytan, Space = upp
       const eq = b.water.y - H * 0.65;
@@ -260,7 +281,7 @@ export function createPhysics(cfg, colliders, characters) {
     else if (wasGrounded && b.vy <= 0 && support > -1e8 && b.y - support <= STEP * 0.6) { b.y = support; b.vy = 0; b.grounded = true; b.jumps = 0; } // följ ramper nedåt
     else b.grounded = false;
 
-    b.speed = Math.hypot(b.vx, b.vz);
+    b.speed = sqrt2(b.vx, b.vz);
   }
 
   // Armar/ben mot andra spelares armar/ben. Kör efter att avataren placerats.
@@ -280,7 +301,7 @@ export function createPhysics(cfg, colliders, characters) {
         if (segDistSq(mine[i][0], mine[i][1], theirs[j][0], theirs[j][1]) < lr2) { hit = true; break; }
       }
       if (hit) {
-        let d = Math.hypot(dx, dz);
+        let d = sqrt2(dx, dz);
         if (d < 0.001) { dx = 1; dz = 0; d = 1; }
         const push = Math.min(K.limbPush, K.limbPush / d);
         body.x += dx / d * push; body.z += dz / d * push;

@@ -67,19 +67,27 @@ const _sg = [0, 0, 0];
 function occluded(a, b, part) {          // skymmer något solitt kameran från punkten b? (för AlwaysOnTop = av)
   const own = mapRuntime && mapRuntime.collOf.get(part);
   const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];
+  // Optimerat: segmentets AABBräknas en gång, kolliderare långt bort rejekteras med 4 jämförelser,
+  // slab-testet är omskrivet utan array-allokering (gamla koden skapade 3 arrayer PER kolliderare
+  // PER BillboardGui PER frame => GC-lag).
+  const nx0 = Math.min(a[0], b[0]), nx1 = Math.max(a[0], b[0]);
+  const ny0 = Math.min(a[1], b[1]) - 0.05, ny1 = Math.max(a[1], b[1]) + 0.05;
+  const nz0 = Math.min(a[2], b[2]), nz1 = Math.max(a[2], b[2]);
   for (const c of colliders) {
     if (c === own) continue;
+    if (c.maxX < nx0 || c.minX > nx1 || c.maxZ < nz0 || c.minZ > nz1) continue;      // xz-snabbtest
+    if (c.bottom !== undefined && (c.top < ny0 || c.bottom > ny1)) continue;         // y-snabbtest (boxar)
     if (c.hf) {                                              // terräng / ramp: sampla längs strålen
       for (let i = 1; i < 16; i++) { const f = i / 16, x = a[0] + dx * f, z = a[2] + dz * f; if (x > c.minX && x < c.maxX && z > c.minZ && z < c.maxZ && a[1] + dy * f < c.hf(x, z) - 0.05) return true; }
       continue;
     }
-    let t0 = 0, t1 = 0.97;                                   // slab-test, stoppar strax före målet
-    for (const [o, d, lo, hi] of [[a[0], dx, c.minX, c.maxX], [a[1], dy, c.bottom, c.top], [a[2], dz, c.minZ, c.maxZ]]) {
-      if (Math.abs(d) < 1e-9) { if (o < lo || o > hi) { t1 = -1; break; } continue; }
-      let u = (lo - o) / d, w = (hi - o) / d; if (u > w) [u, w] = [w, u];
-      if (u > t0) t0 = u; if (w < t1) t1 = w; if (t0 > t1) break;
-    }
-    if (t0 <= t1) return true;
+    let t0 = 0, t1 = 0.97, u, w, s;                          // slab-test, stoppar strax före målet (alokningsfritt)
+    u = (c.minX - a[0]) / dx; w = (c.maxX - a[0]) / dx;
+    if (u > w) { s = u; u = w; w = s; } if (u > t0) t0 = u; if (w < t1) t1 = w; if (t0 > t1) continue;
+    u = (c.bottom - a[1]) / dy; w = (c.top - a[1]) / dy;
+    if (u > w) { s = u; u = w; w = s; } if (u > t0) t0 = u; if (w < t1) t1 = w; if (t0 > t1) continue;
+    u = (c.minZ - a[2]) / dz; w = (c.maxZ - a[2]) / dz;
+    if (u > w) { s = u; u = w; w = s; } if (u > t0) t0 = u; if (w < t1) t1 = w; if (t0 <= t1) return true;
   }
   return false;
 }
@@ -87,14 +95,19 @@ function occluded(a, b, part) {          // skymmer något solitt kameran från 
 let charGuis = null, charKey = '';
 const charPseudo = new Map();             // 'me' / remote-id -> pseudo-del som följer huvudet
 function charGuiNodes() { const out = []; if (rbx && rbx.charNode) walk(rbx.charNode.c, n => { if (n.cls === 'BillboardGui') out.push(n); }); return out; }
+let cgT = 0;                                     // optimering: nyckelskanningen (walk + strängar) throttlas till 150 ms
 function syncCharGuis(force) {
-  const list = charGuiNodes(), ids = ['me', ...(net ? [...net.remotes.keys()] : [])];
-  const key = list.map(n => n.id).join(',') + '|' + ids.join(',');
-  if (key !== charKey || force) {
-    charKey = key; if (charGuis) charGuis.dispose(); charGuis = null; charPseudo.clear();
-    const entries = [];
-    for (const id of ids) { const part = { x: 0, y: 0, z: 0, sx: 2, sy: 1, sz: 1 }; charPseudo.set(id, part); for (const inst of list) entries.push({ inst, part }); }
-    if (entries.length) charGuis = createWorldGuis(worldLayer, entries, null, { interactive: false, occluded });
+  const nowMs = performance.now();
+  if (force || nowMs - cgT >= 150) {
+    cgT = nowMs;
+    const list = charGuiNodes(), ids = ['me', ...(net ? [...net.remotes.keys()] : [])];
+    const key = list.map(n => n.id).join(',') + '|' + ids.join(',');
+    if (key !== charKey || force) {
+      charKey = key; if (charGuis) charGuis.dispose(); charGuis = null; charPseudo.clear();
+      const entries = [];
+      for (const id of ids) { const part = { x: 0, y: 0, z: 0, sx: 2, sy: 1, sz: 1 }; charPseudo.set(id, part); for (const inst of list) entries.push({ inst, part }); }
+      if (entries.length) charGuis = createWorldGuis(worldLayer, entries, null, { interactive: false, occluded });
+    }
   }
   if (!charGuis) return;
   charPseudo.get('me').x = body.x; charPseudo.get('me').y = body.y + 4.5 * SC; charPseudo.get('me').z = body.z;
@@ -600,8 +613,10 @@ function loop() {
   if (camOverride && camOverride.p) { camera.position.set(camOverride.p[0], camOverride.p[1], camOverride.p[2]); if (camOverride.look) camera.lookAt(...camOverride.look); }
   // Hälsobarer + HUD
   ui.begin(); ui.updateHud(hum.p.Health, hum.p.MaxHealth, dt, hum.dead);
-  ui.place({ key: 'me', x: body.x, y: body.y + hip + 5.6 * SC, z: body.z, hp: hum.p.Health, max: hum.p.MaxHealth, name: hum.p.DisplayName || myName(), self: true }, 0);
-  for (const [id, o] of net.remotes) { const a = o.avatar.position; ui.place({ key: id, x: a.x, y: a.y + 5.6 * SC, z: a.z, hp: o.hp === undefined ? 100 : o.hp, max: o.mh || 100, name: o.name }, camera.position.distanceTo(a)); }
+  const pt = loop._pt || (loop._pt = { key: '', x: 0, y: 0, z: 0, hp: 0, max: 0, name: '', self: false });   // scratch: inga objekt per frame
+  pt.key = 'me'; pt.x = body.x; pt.y = body.y + hip + 5.6 * SC; pt.z = body.z; pt.hp = hum.p.Health; pt.max = hum.p.MaxHealth; pt.name = hum.p.DisplayName || myName(); pt.self = true;
+  ui.place(pt, 0);
+  for (const [id, o] of net.remotes) { const a = o.avatar.position; pt.key = id; pt.x = a.x; pt.y = a.y + 5.6 * SC; pt.z = a.z; pt.hp = o.hp === undefined ? 100 : o.hp; pt.max = o.mh || 100; pt.name = o.name; pt.self = false; ui.place(pt, camera.position.distanceTo(a)); }
   ui.end();
   const wat = physics.waterAt(camera.position.x, camera.position.z);
   if (wat && camera.position.y < wat.y) { uw.style.display = 'block'; uw.style.background = wat.color; uw.style.opacity = String(0.25 + 0.4 * (1 - wat.tr)); } else uw.style.display = 'none';
