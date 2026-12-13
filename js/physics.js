@@ -85,18 +85,19 @@ export function createPhysics(cfg, colliders, characters) {
   function resolveRound(b) {
     const e = b.ell, ox = body.x - e.cx, oz = body.z - e.cz;
     if (b.bottom !== undefined && body.y + H <= b.bottom + 0.01) return;      // går under en svävande form
-    // "Kommer uppifrån" = vi var på/över ytan i början av steget (eller står på marken).
+    const top = e.flat ? e.top : b.hf(body.x, body.z);                        // ytans höjd där spelaren står
+    // "Kommer uppifrån" = vi var på/över YTAN (vid aktuell position – inte formens absoluta topp,
+    // annars skjuts man ut från stora kullar man står och går på) i början av steget, eller står på marken.
     // Då får man lyftas upp på ytan. Hoppar man UNDER en form (t.ex. ett träd) lyfts man aldrig upp –
     // då skjuts man ut åt sidan, exakt som Roblox.
-    const fromAbove = body.vy <= 0 && body.py >= e.top - (body.grounded ? STEP + 0.02 : 0.15);
+    const fromAbove = body.vy <= 0 && body.py >= top - (body.grounded ? STEP + 0.02 : 0.15);
     if (e.flat) {
       const A = e.a + R, C = e.c + R, k = Math.hypot(ox / A, oz / C);
-      if (k >= 1 || body.y >= e.top - 0.01) return;
-      if (fromAbove) { body.y = e.top; if (body.vy < 0) body.vy = 0; return; }    // föll ovanifrån: landa på toppen
-      if (body.grounded && e.top - body.y <= STEP + 0.01) return;             // låg kant = trappsteg (lyfts i vertikala steget)
+      if (k >= 1 || body.y >= top - 0.01) return;
+      if (fromAbove) { body.y = top; if (body.vy < 0) body.vy = 0; return; }    // föll ovanifrån: landa på toppen
+      if (body.grounded && top - body.y <= STEP + 0.01) return;             // låg kant = trappsteg (lyfts i vertikala steget)
       body.x = e.cx + ox / k; body.z = e.cz + oz / k; return;                 // hoppat in underifrån/från sidan: skjut ut radiellt
     }
-    const top = b.hf(body.x, body.z);
     if (!(top > -1e8) || body.y >= top - 0.01) return;
     if (!e.flat) {                                    // boll: hoppa/gå UNDER den utan att bli påverkad
       const dxn = (body.x - e.cx) / e.a, dzn = (body.z - e.cz) / e.c, r2 = dxn * dxn + dzn * dzn;

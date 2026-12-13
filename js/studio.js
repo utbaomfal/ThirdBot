@@ -856,6 +856,7 @@ function parentOptions(n) {
   return o;
 }
 function selectHTML(attrs, val, opts) { return `<select ${attrs}>${opts.map(([v, l]) => `<option value="${esc(v)}"${String(val) === String(v) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`; }
+const cgOptions = v => { const g = ['Default', ...(map.collisionGroups || [])]; return (g.includes(v) ? g : [...g, v]).map(x => [x, x]); };
 function numIn(attrs, v, def, extra = '') {
   const lim = (def.min !== undefined ? ` min="${def.min}"` : '') + (def.max !== undefined ? ` max="${def.max}"` : '');
   return `<input type="number" ${attrs} value="${fmt(v)}"${lim} step="${def.step ?? (def.t === 'int' ? 1 : 0.1)}" ${extra}>`;
@@ -868,7 +869,7 @@ function propRow(n, k, def) {
     case 'color': return row(lab, `<input type="color" ${a} value="${esc(v)}">`);
     case 'num': case 'int': return row(lab, numIn(a, v, def));
     case 'code': return row(lab, run && n.cls === 'Script' ? `<span style="color:var(--sub);font-size:11px">🔒 Server-side – not accessible from the client</span>` : `<button data-edit="1" class="btn">Edit script…</button>`);
-    case 'str': return row(lab, k === 'CollisionGroup' ? selectHTML(a, (['Default', ...(map.collisionGroups || [])].includes(v) ? ['Default', ...(map.collisionGroups || [])] : ['Default', v, ...(map.collisionGroups || [])]).map(x => [x, x]))) : `<input type="text" ${a} value="${esc(v)}" maxlength="${def.max || 200}">`);
+    case 'str': return row(lab, k === 'CollisionGroup' ? selectHTML(a, v, cgOptions(v)) : `<input type="text" ${a} value="${esc(v)}" maxlength="${def.max || 200}">`);
     case 'asset': return row(lab, `<input type="text" ${a} value="${esc(v)}" placeholder="rbxassetid://123456 or 123456" maxlength="300">`);
     case 'url': return row(lab, `<input type="text" ${a} value="${esc(v)}" placeholder="https://…" maxlength="300">`);
     case 'enum': return row(lab, selectHTML(a, v, def.o.map(x => [x, x])));
