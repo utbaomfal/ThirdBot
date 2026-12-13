@@ -116,6 +116,9 @@ const onGuiEvent = (n, t, e) => { if (rbx) rbx.onGuiEvent(n, t, e); };
 let hasScripts = false;
 if (MAPDATA) { for (const k of ROOT_KEYS) walk(MAPDATA[k] || [], n => { if ((n.cls === 'LocalScript' || n.cls === 'Script') && !n.p.Disabled) hasScripts = true; }); }
 if (/[?&]embed=/.test(location.search)) hasScripts = true;   // Studio-testläge: skript-motorn behövs för Explorer (karaktär, Players …)
+// Utvecklare i det här spelet: spelets ägare eller skaparkontot (uid 1000000001). Ger utvecklar-konsolens kommandorad.
+const IS_DEV = !!(window.GAME_CONFIG && (window.GAME_CONFIG.isOwner || (+((window.GAME_CONFIG.account || {}).userId) === 1000000001)));
+if (IS_DEV && MAPDATA) hasScripts = true;                    // skriptmotorn startas även utan skript så kommandoraden funkar
 if (MAPDATA && (MAPDATA.startergui.length || hasScripts)) {   // StarterGui: UI som visas för alla spelare
   guiLayer = document.createElement('div');
   Object.assign(guiLayer.style, { position: 'fixed', inset: '0', zIndex: 10, pointerEvents: 'none', overflow: 'hidden' });
@@ -296,12 +299,33 @@ function ensureConsole() {
   Object.assign(conEl.style, { position: 'fixed', left: '8px', right: '8px', bottom: '8px', height: '30vh', background: 'rgba(15,17,20,.88)', color: '#ddd', font: '12px/1.4 Consolas,monospace', zIndex: 60, borderRadius: '6px', display: 'none', flexDirection: 'column' });
   const bar = document.createElement('div');
   Object.assign(bar.style, { padding: '4px 8px', background: 'rgba(255,255,255,.08)', fontWeight: 'bold', display: 'flex', alignItems: 'center', justifyContent: 'space-between' });
-  const bt = document.createElement('span'); bt.textContent = 'Output (F9 eller /console = visa/dölj)';
-  const clr = document.createElement('button'); clr.textContent = 'Clear';
-  Object.assign(clr.style, { background: 'rgba(255,255,255,.12)', color: '#ddd', border: 'none', borderRadius: '4px', padding: '2px 8px', font: '700 11px Consolas,monospace', cursor: 'pointer' });
+  const bt = document.createElement('span'); bt.textContent = 'Logs (F9 eller /console = visa/dölj)';
+  const btns = document.createElement('span');
+  const mkBtn = t => { const b = document.createElement('button'); b.textContent = t; Object.assign(b.style, { background: 'rgba(255,255,255,.12)', color: '#ddd', border: 'none', borderRadius: '4px', padding: '2px 8px', marginLeft: '6px', font: '700 11px Consolas,monospace', cursor: 'pointer' }); return b; };
+  const clr = mkBtn('Clear'); clr.onclick = () => { conList.innerHTML = ''; };
+  const hide = mkBtn('✕ Hide'); hide.title = 'Hide (F9 or /console toggles too)'; hide.onclick = () => { conEl.style.display = 'none'; };
+  btns.append(clr, hide);
   conList = document.createElement('div'); Object.assign(conList.style, { overflowY: 'auto', padding: '4px 8px', flex: '1', whiteSpace: 'pre-wrap', userSelect: 'text' });
-  clr.onclick = () => { conList.innerHTML = ''; };
-  bar.append(bt, clr); conEl.append(bar, conList); document.body.appendChild(conEl);
+  bar.append(bt, btns); conEl.append(bar, conList);
+  if (IS_DEV) {                                              // kommandorad: bara utvecklare (spelets ägare/skaparkontot) kan köra skript
+    const row = document.createElement('div');
+    Object.assign(row.style, { display: 'flex', gap: '6px', padding: '4px 8px', borderTop: '1px solid rgba(255,255,255,.12)' });
+    const inp = document.createElement('input');
+    Object.assign(inp.style, { flex: '1', background: 'rgba(255,255,255,.08)', color: '#eee', border: '1px solid rgba(255,255,255,.2)', borderRadius: '4px', padding: '4px 8px', font: '12px Consolas,monospace', outline: 'none', userSelect: 'text' });
+    inp.placeholder = 'Developer command bar – run Lua, e.g. game.Players.LocalPlayer.Character.Humanoid.WalkSpeed = 100';
+    inp.spellcheck = false;
+    const run = mkBtn('Run'); run.onclick = runCmd;
+    function runCmd() {
+      const src = inp.value.trim(); if (!src) return;
+      consoleLog('[Dev] > ' + src, 'info');
+      inp.value = '';
+      const err = rbx && rbx.eval ? rbx.eval(src) : 'Script engine is not running.';
+      if (err) consoleLog(String(err), 'error');
+    }
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') runCmd(); if (e.key === 'Escape') inp.blur(); e.stopPropagation(); });
+    row.append(inp, run); conEl.append(row);
+  }
+  document.body.appendChild(conEl);
 }
 function toggleConsole() { ensureConsole(); conEl.style.display = conEl.style.display === 'flex' ? 'none' : 'flex'; }
 function consoleLog(text, kind) {

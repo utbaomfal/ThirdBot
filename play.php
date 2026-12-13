@@ -60,6 +60,7 @@ if ($g !== 'sandbox' && $g !== 'draft') {
 $public = $cfg;
 unset($public['roblox']);        // API-nyckeln får aldrig skickas till webbläsaren
 $public['gameId'] = $g;
+$public['isOwner'] = ($g === 'sandbox' || $g === 'draft') ? true : ((int)($rec['ownerId'] ?? 0) === (int)($acct['id'] ?? 0));   // utvecklar-konsolen (kommandorad) visas bara för spelets ägare/skaparkontot
 $public['maxPlayers'] = ($map !== null) ? (int)$map['settings']['maxPlayers'] : (int)($cfg['maxPlayers'] ?? 50);   // serverns maxgräns (Game Settings)
 $acctRec = $acct ? acc_load($acct['id']) : null;
 $equipped = $acctRec && is_array($acctRec['equipped'] ?? null) ? avi_existing_ids($acctRec['equipped']) : [];
