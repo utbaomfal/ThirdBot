@@ -35,7 +35,7 @@ class Vector3 extends RData {
   mag() { return Math.hypot(this.x, this.y, this.z); }
 }
 Vector3.tname = 'Vector3';
-Vector3.props = { X: v => v.x, Y: v => v.y, Z: v => v.z, Magnitude: v => v.mag(), Unit: v => { const m = v.mag() || 1; return new Vector3(v.x / m, v.y / m, v.z / m); } };
+Vector3.props = { X: v => v.x, Y: v => v.y, Z: v => v.z, x: v => v.x, y: v => v.y, z: v => v.z, Magnitude: v => v.mag(), Unit: v => { const m = v.mag() || 1; return new Vector3(v.x / m, v.y / m, v.z / m); } };   // gemener x/y/z = Roblox-alias
 Vector3.methods = {
   Dot: (a, b) => a.x * b.x + a.y * b.y + a.z * b.z, Cross: (a, b) => new Vector3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x),
   Lerp: (a, b, t) => new Vector3(lerp(a.x, b.x, t), lerp(a.y, b.y, t), lerp(a.z, b.z, t)),
@@ -56,7 +56,7 @@ class Vector2 extends RData {
   }
 }
 Vector2.tname = 'Vector2';
-Vector2.props = { X: v => v.x, Y: v => v.y, Magnitude: v => Math.hypot(v.x, v.y), Unit: v => { const m = Math.hypot(v.x, v.y) || 1; return new Vector2(v.x / m, v.y / m); } };
+Vector2.props = { X: v => v.x, Y: v => v.y, x: v => v.x, y: v => v.y, Magnitude: v => Math.hypot(v.x, v.y), Unit: v => { const m = Math.hypot(v.x, v.y) || 1; return new Vector2(v.x / m, v.y / m); } };   // gemener x/y = Roblox-alias
 Vector2.methods = { Dot: (a, b) => a.x * b.x + a.y * b.y, Lerp: (a, b, t) => new Vector2(lerp(a.x, b.x, t), lerp(a.y, b.y, t)), Cross: (a, b) => a.x * b.y - a.y * b.x };
 const hex2 = v => Math.round(clamp(v, 0, 1) * 255).toString(16).padStart(2, '0');
 class Color3 extends RData {

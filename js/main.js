@@ -122,7 +122,7 @@ function rebuildWorldGuis() {
 }
 function rebuildFx() {
   if (fx) fx.dispose();
-  fx = createFx(scene, collectWorld(MAPDATA).fx, mapRuntime.meshOf, id => (findNode(MAPDATA, id) || {}).n);
+  fx = createFx(scene, collectWorld(MAPDATA).fx, mapRuntime.meshOf, id => (findNode(MAPDATA, id) || {}).n, n => (findNode(MAPDATA, n.id) || {}).p);   // sista arg: parentOf (foer Attachment-ankare)
 }
 let rbx = null, guiLayer = null, worldLayer = null;
 const onGuiEvent = (n, t, e) => { if (rbx) rbx.onGuiEvent(n, t, e); };

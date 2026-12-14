@@ -96,7 +96,7 @@ class Emitter {
   dispose() { for (const q of this.parts) { this.scene.remove(q.sp); q.sp.material.dispose(); particleCount--; } this.parts = []; }
 }
 
-export function createFx(scene, entries, meshOf, findPart) {
+export function createFx(scene, entries, meshOf, findPart, parentOf) {
   const runners = [], disposers = [];
   let lights = 0;
   // Optimerat: två scratch-objekt som alterneras (Beam behöver två samtidigt) – inga arrayer per frame.
@@ -112,6 +112,17 @@ export function createFx(scene, entries, meshOf, findPart) {
   };
   const anchorOf = (e) => e.part ? () => live(e.part) : () => { const s = _lv[_lvi]; _lvi ^= 1; const P = e.inst.p.Position || [0, 5, 0]; s.c[0] = P[0]; s.c[1] = P[1]; s.c[2] = P[2]; s.e[0] = 0.2; s.e[1] = 0.2; s.e[2] = 0.2; return s; };
   const _E0 = [0, 0, 0];          // återanvänds av Explosion (ext behöver aldrig ändras)
+  // Roblox-ankare: ref kan peka på en Attachment (offset från förälderdelen) eller en Part (mittpunkt)
+  const anchorPoint = (id, fallback) => {
+    const n = findPart && id ? findPart(id) : null;
+    if (!n) return fallback;
+    if (n.cls === 'Attachment') {
+      const par = parentOf && parentOf(n);
+      const b = par ? live(par).c : [0, 0, 0], o = n.p.Position || [0, 0, 0];
+      return [b[0] + o[0], b[1] + o[1], b[2] + o[2]];
+    }
+    return live(n).c.slice();
+  };
 
   for (const e of entries) {
     const n = e.inst, p = n.p, get = anchorOf(e);
@@ -158,28 +169,48 @@ export function createFx(scene, entries, meshOf, findPart) {
         const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(p.Color), transparent: true, opacity: 1 - p.Transparency, depthWrite: false, blending: p.LightEmission ? THREE.AdditiveBlending : THREE.NormalBlending }));
         scene.add(m);
         runners.push(() => {
-          const other = findPart && p.Attachment1 ? findPart(p.Attachment1) : null;
-          if (!p.Enabled || !other) { m.visible = false; return; }
-          const a = get().c, b = live(other).c, d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L = Math.hypot(...d);
+          if (!p.Enabled) { m.visible = false; return; }
+          const a = anchorPoint(p.Attachment0, get().c.slice());
+          const b = anchorPoint(p.Attachment1, null);
+          if (!b) { m.visible = false; return; }
+          const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L = Math.hypot(...d);
           if (L < 0.01) { m.visible = false; return; }
           m.visible = true; m.position.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); m.lookAt(b[0], b[1], b[2]); m.scale.set(p.Width, p.Width, L);
         });
         disposers.push(() => { scene.remove(m); m.material.dispose(); m.geometry.dispose(); }); break;
       }
       case 'Trail': {
-        const N = 120, geo = new THREE.BufferGeometry(), pos = new Float32Array(N * 3), colr = new Float32Array(N * 3);
+        // Roblox Trail: band mellan två attachments som foljer dem (fallback: smalt band runt delens centrum)
+        const N = 100, geo = new THREE.BufferGeometry(), pos = new Float32Array(N * 18), colr = new Float32Array(N * 18);
         geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(colr, 3)); geo.setDrawRange(0, 0);
-        const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); line.frustumCulled = false; scene.add(line);
+        const rib = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); rib.frustumCulled = false; scene.add(rib);
         const pts = [], c0 = new THREE.Color(p.Color), c1 = new THREE.Color(p.ColorEnd), tmp = new THREE.Color(); let acc = 0;
+        const W = 0.5 * (p.WidthScale || 1);
         runners.push(dt => {
           acc += dt;
-          if (acc > 0.03) { acc = 0; if (p.Enabled) pts.push({ c: [...get().c], age: 0 }); }
+          if (acc > 0.03) { acc = 0; if (p.Enabled) {
+            const a0 = anchorPoint(p.Attachment0, null), a1 = anchorPoint(p.Attachment1, null), c = get().c;
+            let A, B;
+            if (a0 && a1) { A = a0; B = a1; }
+            else if (a0) { A = a0; B = [a0[0], a0[1] - W, a0[2]]; }
+            else if (a1) { A = a1; B = [a1[0], a1[1] - W, a1[2]]; }
+            else { A = [c[0], c[1] + W / 2, c[2]]; B = [c[0], c[1] - W / 2, c[2]]; }
+            pts.push({ A, B, age: 0 });
+          } }
           for (const q of pts) q.age += dt;
           while (pts.length && (pts[0].age > p.Lifetime || pts.length > N)) pts.shift();
-          pts.forEach((q, i) => { pos[i * 3] = q.c[0]; pos[i * 3 + 1] = q.c[1]; pos[i * 3 + 2] = q.c[2]; const f = 1 - q.age / p.Lifetime; tmp.copy(c1).lerp(c0, f).multiplyScalar(f); colr[i * 3] = tmp.r; colr[i * 3 + 1] = tmp.g; colr[i * 3 + 2] = tmp.b; });
-          geo.setDrawRange(0, pts.length); geo.attributes.position.needsUpdate = true; geo.attributes.color.needsUpdate = true;
+          for (let i = 0; i < pts.length; i++) {
+            const q = pts[i], r = pts[i + 1] || q;
+            const fq = Math.max(0, 1 - q.age / p.Lifetime), fr = Math.max(0, 1 - r.age / p.Lifetime);
+            const tq = tmp.copy(c1).lerp(c0, fq).multiplyScalar(fq), cr = [tq.r, tq.g, tq.b];
+            const t2 = tmp.copy(c1).lerp(c0, fr).multiplyScalar(fr), rr = [t2.r, t2.g, t2.b];
+            // quad: qA, qB, rA / qB, rB, rA  (två trianglar = 6 hörn)
+            const V = [q.A, q.B, r.A, q.B, r.B, r.A], C = [cr, cr, rr, cr, rr, rr];
+            for (let k = 0; k < 6; k++) { const o = (i * 6 + k) * 3; pos[o] = V[k][0]; pos[o + 1] = V[k][1]; pos[o + 2] = V[k][2]; colr[o] = C[k][0]; colr[o + 1] = C[k][1]; colr[o + 2] = C[k][2]; }
+          }
+          geo.setDrawRange(0, pts.length * 6); geo.attributes.position.needsUpdate = true; geo.attributes.color.needsUpdate = true;
         });
-        disposers.push(() => { scene.remove(line); line.material.dispose(); geo.dispose(); }); break;
+        disposers.push(() => { scene.remove(rib); rib.material.dispose(); geo.dispose(); }); break;
       }
       case 'Highlight': {
         const src = meshOf && meshOf.get(e.part); if (!src) break;
