@@ -250,14 +250,14 @@ function createScriptEditor(opts) {
   try { const v = parseInt(localStorage.getItem(FONT_KEY)); if (v >= 10 && v <= 28) fontSize = v; } catch (e) { }
 
   const css = document.createElement('style');
-  css.textContent = `#se{position:fixed;inset:2.5vh 2.5vw;z-index:400;background:#1e1f22;border:1px solid #3a3d42;border-radius:10px;display:none;flex-direction:column;box-shadow:0 14px 50px rgba(0,0,0,.65);color:#d7dadd;font:13px sans-serif;overflow:hidden}
+  css.textContent = `#se{position:fixed;inset:2.5vh 2.5vw;z-index:400;background:#1e1e1e;border:1px solid #3a3d42;border-radius:10px;display:none;flex-direction:column;box-shadow:0 14px 50px rgba(0,0,0,.65);color:#d7dadd;font:13px sans-serif;overflow:hidden}
 #se *{box-sizing:border-box}
-#se .tabrow{display:flex;align-items:stretch;gap:0;padding:0 6px;background:#252629;border-bottom:1px solid #1b1c1f;flex:none;overflow:hidden}
-#se .crumbline{flex:none;padding:3px 12px 4px;background:#232427;color:#8a9097;font-size:11px;border-bottom:1px solid #1b1c1f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:none}
+#se .tabrow{display:flex;align-items:stretch;gap:0;padding:0 6px;background:#2d2d30;border-bottom:1px solid #1e1e1e;flex:none;overflow:hidden}
+#se .crumbline{flex:none;padding:3px 12px 4px;background:#1e1e1e;color:#9d9d9d;font-size:11px;border-bottom:1px solid #2d2d30;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:none}
 #se .tabs{display:flex;gap:2px;overflow-x:auto;flex:1;scrollbar-width:thin}
-#se .tab{display:flex;align-items:center;gap:6px;padding:7px 9px;color:#9da3ab;cursor:pointer;white-space:nowrap;font-size:12px;user-select:none;border-right:1px solid #1b1c1f;border-top:2px solid transparent;background:transparent}
-#se .tab:hover{background:#2d2f33}
-#se .tab.on{background:#1e1f22;color:#fff;border-top:2px solid #3b6fd4}
+#se .tab{display:flex;align-items:center;gap:6px;padding:7px 9px;color:#cccccc;cursor:pointer;white-space:nowrap;font-size:12px;user-select:none;border-right:1px solid #252526;border-top:2px solid transparent;background:transparent}
+#se .tab:hover{background:#3a3d41}
+#se .tab.on{background:#264f78;color:#fff;border-top:2px solid #9cd2ff}
 #se .tab .ico{font-size:11px;opacity:.85}
 #se .tab .dot{width:7px;height:7px;border-radius:50%;background:#e5c07b;display:none;flex:none}
 #se .tab.dirty .dot{display:block}
@@ -267,19 +267,19 @@ function createScriptEditor(opts) {
 #se button{background:#3b6fd4;color:#fff;border:0;border-radius:5px;padding:5px 12px;cursor:pointer;font-size:12px}
 #se button.g{background:#44494f}
 #se .main{flex:1;display:flex;min-height:0;position:relative}
-#se .gutter{width:58px;flex:none;background:#252629;color:#6f7580;text-align:right;padding:8px 10px 8px 0;overflow:hidden;white-space:pre;user-select:none;font-family:Consolas,'Courier New',monospace}
+#se .gutter{width:58px;flex:none;background:#1e1e1e;color:#858585;text-align:right;padding:8px 10px 8px 0;overflow:hidden;white-space:pre;user-select:none;font-family:Consolas,'Courier New',monospace}
 #se .gutter .err{color:#ff7b72;font-weight:bold}
 #se .docs{flex:1;position:relative;min-width:0}
 #se .doc{position:absolute;inset:0;display:none}
 #se .doc.on{display:block}
 #se pre.hl,#se textarea{position:absolute;inset:0;margin:0;padding:8px 8px 8px 8px;font-family:Consolas,'Courier New',monospace;font-size:13px;line-height:19px;tab-size:2;white-space:pre;overflow:auto}
-#se pre.hl{color:#d7dadd;pointer-events:none;overflow:hidden}
-#se pre.hl .k{color:#f86a50}#se pre.hl .g{color:#39c8bb}#se pre.hl .s{color:#02b875}#se pre.hl .n{color:#ffc600}#se pre.hl .c{color:#7f8c98;font-style:italic}#se pre.hl .f{color:#e8bb39}
+#se pre.hl{color:#d4d4d4;pointer-events:none;overflow:hidden}
+#se pre.hl .k{color:#569cd6}#se pre.hl .g{color:#4ec9b0}#se pre.hl .s{color:#e5c07b}#se pre.hl .n{color:#b5cea8}#se pre.hl .c{color:#6a9955;font-style:italic}#se pre.hl .f{color:#dcdcaa}
 #se textarea{background:transparent;color:transparent;caret-color:#ffffff;border:0;outline:0;resize:none;scrollbar-width:none}
 #se textarea::selection{background:rgba(90,136,224,.4)}
 #se .errline{position:absolute;left:0;right:0;background:rgba(255,80,80,.13);border-bottom:1px solid rgba(255,80,80,.4);pointer-events:none;display:none}
-#se .helpbar{flex:none;padding:4px 12px;background:#232427;color:#9da3ab;font-size:12px;min-height:24px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:none}
-#se .status{flex:none;display:flex;align-items:center;gap:14px;padding:4px 12px;background:#2b2d31;border-top:1px solid #232427;font-size:12px;color:#9da3ab}
+#se .helpbar{flex:none;padding:4px 12px;background:#252526;color:#9da3ab;font-size:12px;min-height:24px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:none}
+#se .status{flex:none;display:flex;align-items:center;gap:14px;padding:4px 12px;background:#2d2d30;border-top:1px solid #252526;font-size:12px;color:#9da3ab}
 #se .status .emsg{flex:1;text-align:right}
 #se .status .emsg.bad{color:#ff7b72}#se .status .emsg.good{color:#7bd88f}
 #se .findbar{flex:none;display:none;align-items:center;gap:6px;padding:6px 10px;background:#232427;border-top:1px solid #1b1c1f}
@@ -287,9 +287,9 @@ function createScriptEditor(opts) {
 #se .findbar input{background:#1e1f22;color:#d7dadd;border:1px solid #3a3d42;border-radius:5px;padding:4px 8px;font-size:12px;outline:0;width:180px}
 #se .findbar .cnt{font-size:12px;color:#9da3ab;min-width:44px}
 #se .findbar button{padding:4px 9px}
-#se .ac{position:absolute;background:#252629;border:1px solid #3a3d42;border-radius:6px;max-height:216px;overflow-y:auto;z-index:9;display:none;box-shadow:0 8px 24px rgba(0,0,0,.5);font-family:Consolas,'Courier New',monospace;font-size:12px;scrollbar-width:thin}
+#se .ac{position:absolute;background:#252526;border:1px solid #454545;border-radius:6px;max-height:216px;overflow-y:auto;z-index:9;display:none;box-shadow:0 8px 24px rgba(0,0,0,.5);font-family:Consolas,'Courier New',monospace;font-size:12px;scrollbar-width:thin}
 #se .ac .it{display:flex;align-items:center;gap:7px;padding:3px 9px;cursor:pointer;white-space:nowrap}
-#se .ac .it.on{background:#2f4b8d;color:#fff}
+#se .ac .it.on{background:#264f78;color:#fff}
 #se .ac .bd{width:17px;height:17px;text-align:center;border-radius:4px;font-size:10px;line-height:17px;flex:none;font-family:sans-serif;font-weight:bold}
 #se .ac .nm{color:#d7dadd}#se .ac .it.on .nm{color:#fff}
 #se .ac .ds{color:#6f7580;overflow:hidden;text-overflow:ellipsis;max-width:420px}
