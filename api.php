@@ -205,7 +205,7 @@ if ($action === 'get') {
     $g = read_game($id); if (!$g) fail('Spelet finns inte.', 404);
     $own = gm_is_owner($g, $meId);
     if (empty($g['map']['settings']['public']) && !$own) fail('This game is private.', 403);
-    out(['id' => $id, 'map' => $g['map'], 'isOwner' => $own, 'legacy' => empty($g['ownerId'])]);
+    out(['id' => $id, 'map' => $g['map'], 'isOwner' => $own, 'legacy' => empty($g['ownerId']), 'updated' => (int)($g['updated'] ?? 0)]);
 }
 if ($action === 'thumb') {
     $id = $_GET['id'] ?? '';

@@ -254,7 +254,7 @@ function undo() { if (run) return toast('Undo is not available in test mode.'); 
 function redo() { if (run) return toast('Redo is not available in test mode.'); if (hIdx < history.length - 1) { hIdx++; restore(history[hIdx]); } }
 function scheduleSave() { clearTimeout(saveTimer); $('#st-save').textContent = 'Unsaved changes…'; saveTimer = setTimeout(saveDraft, 400); }
 function saveDraft() {
-  const json = JSON.stringify(map); store.set('rbx_draft', json); store.set('rbx_draft_id', gameId || '');
+  const json = JSON.stringify(map); store.set('rbx_draft', json); store.set('rbx_draft_id', gameId || ''); store.set('rbx_draft_time', String(Date.now()));
   let ok = true; try { ok = localStorage.getItem('rbx_draft') === json; } catch (e) { ok = false; }
   $('#st-save').textContent = ok ? 'Draft saved in this browser' : '⚠ Map too large for browser storage – Play/refresh may use an older draft';
   if (!ok && !saveDraft.warned) { saveDraft.warned = true; toast('This map is larger than the browser allows for the draft (about 5 MB). Remove objects or scripts, or Publish it.', 7000); }
@@ -1308,7 +1308,18 @@ async function start() {
     try {
       const j = await (await fetch('api.php?action=get&id=' + edit, { cache: 'no-store' })).json();
       const canEdit = j.isOwner || (j.legacy && USER && +USER.id === 1000000001);   // bara ägaren får redigera
-      if (j.map && canEdit) { loadMap(j.map, USER ? edit : null); loaded = true; }
+      if (j.map && canEdit) {
+        // Lokalt utkast kan vara nyare än serverkopian (ändringar sparade sedan senaste Publish,
+        // t.ex. ett nytt Script – editorns Spara går till utkastet). Föredra utkastet när det
+        // tillhör samma spel och inte är äldre än den publicerade versionen.
+        let d = null; try { d = JSON.parse(store.get('rbx_draft', 'null')); } catch (e) { }
+        const did = store.get('rbx_draft_id', ''), dtime = +store.get('rbx_draft_time', '0') || 0;
+        const upd = (+j.updated || 0) * 1000;
+        if (did === edit && dtime >= upd && d && (Array.isArray(d.workspace) || Array.isArray(d.parts))) {
+          loadMap(d, edit); loaded = true;
+          if (dtime > upd + 1000) toast('Draft restored from this browser – you have unpublished changes. Press Publish to save them online.', 6500);
+        } else { loadMap(j.map, USER ? edit : null); loaded = true; }
+      }
       else if (j.map) toast('Only the game owner can edit this game.', 5000);
       else toast(j.error || 'Could not open that game.', 4000);
     } catch (e) { toast('Could not open that game.', 4000); }
