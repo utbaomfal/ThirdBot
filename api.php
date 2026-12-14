@@ -270,7 +270,7 @@ function collab_apply_op(&$map, $op, &$st) {
         if (!$def) return [false, 'not a script'];
         $src = (string)($op['source'] ?? '');
         $src = preg_replace(['/\\r\\n?/', '/[\\x00-\\x08\\x0b-\\x1f\\x7f]/'], ["\n", ''], $src);
-        $node['p']['Source'] = mb_substr($src ?? '', 0, 40000);
+        $node['p']['Source'] = function_exists('mb_substr') ? mb_substr($src ?? '', 0, 40000) : substr($src ?? '', 0, 40000);
         $ver = (int)($st['ver'][$id] ?? 0) + 1; $st['ver'][$id] = $ver;
         return [true, ['v' => $ver]];
     }
@@ -581,6 +581,7 @@ if ($action === 'collab_sync') {                 // hjartat: en runda = skicka o
     if (!$role) fail('You are not a collaborator on this game.', 403);
     $st = ['n' => 0, 'used' => [], 'ver' => is_array($d['ver'] ?? null) ? $d['ver'] : []];
     $changed = false;
+    $mySid = is_array($in['pres'] ?? null) ? text($in['pres']['sid'] ?? '', 40) : '';   // session-id: samma konto i tva fonster ska inte hoppa over egna events i det andra fonstret
     $opsIn = is_array($in['ops'] ?? null) ? array_slice($in['ops'], 0, 200) : [];
     if ($opsIn && in_array($role, COLLAB_EDIT, true)) {
         $g2 = read_game($id);                                    // ladda auktoritativa kartan under arbetet
@@ -603,7 +604,7 @@ if ($action === 'collab_sync') {                 // hjartat: en runda = skicka o
                 if ($kind2 === 'rename') $payload['name'] = (string)($op['name'] ?? '');
                 if ($kind2 === 'reparent') { $payload['parent'] = (int)($op['parent'] ?? 0); $payload['root'] = (string)($op['root'] ?? ''); }
                 if ($kind2 === 'source') { $srcLen = strlen((string)($op['source'] ?? '')); if ($srcLen <= 8000) $payload['source'] = (string)$op['source']; else $payload['refetch'] = true; }
-                collab_push_event($d, $kind2, $meId, $me['username'], $payload + ['id' => (int)($op['id'] ?? 0), 'key' => (string)($op['key'] ?? ''), 'value' => $kind2 === 'set' ? ($op['value'] ?? null) : null]);
+                collab_push_event($d, $kind2, $meId, $me['username'], $payload + ['id' => (int)($op['id'] ?? 0), 'key' => (string)($op['key'] ?? ''), 'value' => $kind2 === 'set' ? ($op['value'] ?? null) : null, 'sid' => $mySid]);
             } else {
                 collab_push_event($d, 'operror', $meId, $me['username'], ['id' => (int)($op['id'] ?? 0), 'kind' => (string)($op['kind'] ?? ''), 'error' => (string)$extra]);
             }
@@ -620,8 +621,8 @@ if ($action === 'collab_sync') {                 // hjartat: en runda = skicka o
     // presence: vem aer online och vad goer hen
     $pres = is_array($in['pres'] ?? null) ? $in['pres'] : [];
     $p = [
-        't' => time(), 'n' => (string)$me['username'], 'r' => $role, 'c' => collab_color($d, $meId),
-        's' => text($pres['s'] ?? '', 32), 'sel' => [], 'cur' => null, 'pos' => null, 'open' => [],
+        't' => time(), 'n' => (string)$me['username'], 'r' => $role, 'c' => collab_color($d, $meId), 'sid' => $mySid,
+        's' => text($pres['s'] ?? '', 32), 'sel' => [], 'cur' => null, 'pos' => null, 'dir' => null, 'open' => [],
     ];
     if (is_array($pres['sel'] ?? null)) { foreach (array_slice($pres['sel'], 0, 60) as $x) if (is_numeric($x)) $p['sel'][] = (int)$x; }
     if (is_array($pres['cur'] ?? null)) {
@@ -629,6 +630,7 @@ if ($action === 'collab_sync') {                 // hjartat: en runda = skicka o
         if (is_numeric($c['id'] ?? null)) $p['cur'] = ['id' => (int)$c['id'], 'l' => (int)num($c['l'] ?? 0, 0, 1e6, 0), 'c0' => (int)num($c['c0'] ?? 0, 0, 1e6, 0), 'c1' => (int)num($c['c1'] ?? 0, 0, 1e6, 0), 'a' => (int)num($c['a'] ?? -1, -1, 1e9, -1), 'b' => (int)num($c['b'] ?? -1, -1, 1e9, -1)];
     }
     if (is_array($pres['pos'] ?? null) && count($pres['pos']) === 3) $p['pos'] = array_map(fn($x) => (float)num($x, -5000, 5000, 0), array_values($pres['pos']));
+    if (is_array($pres['dir'] ?? null) && count($pres['dir']) === 3) $p['dir'] = array_map(fn($x) => (float)num($x, -5000, 5000, 0), array_values($pres['dir']));
     if (is_array($pres['open'] ?? null)) { foreach (array_slice($pres['open'], 0, 12) as $x) if (is_numeric($x)) $p['open'][] = (int)$x; }
     if (!is_array($d['pres'])) $d['pres'] = [];
     $d['pres'][(string)$meId] = $p;

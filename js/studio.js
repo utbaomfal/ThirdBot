@@ -33,7 +33,8 @@ const isScriptCls = c => c === 'LocalScript' || c === 'Script' || c === 'ModuleS
 // pathOf: nod -> sökväg som t.ex. ['Workspace', 'Script'] (används av editorns breadcrumb/tabs)
 const pathOf = n => { const out = []; const go = (list, trail) => { for (const x of list) { if (x === n) { out.push(...trail, x.name); return true; } if (x.c && go(x.c, [...trail, x.name])) return true; } return false; }; for (const [k, label] of Object.entries(ROOTS)) { if (go(map[k] || [], [label])) break; } return out; };
 const scriptEditor = SE.createScriptEditor({ map: () => map, commit: () => commit(true), pathOf, runMode: () => !!run, barHost: () => $('#vp'),
-  collabSave: (node, src) => { if (!run) coSend({ kind: 'source', id: node.id, source: String(src || '') }); } });
+  collabSave: (node, src) => coSend({ kind: 'source', id: node.id, source: String(src || '') }),
+  collabLive: (node, src) => coSend({ kind: 'source', id: node.id, source: String(src || '') }) });
 function openEditor(n) {
   if (run && n.cls === 'Script') { modal(`<h2>Server-side script</h2><div style="line-height:1.6">${esc(NO_SERVER)}<br><br><b>${esc(n.name)}</b> is a server <code>Script</code> – its source stays on the server. Stop the test to edit it.</div><div class="acts"><button class="b p" data-a="x">OK</button></div>`).el.addEventListener('click', e => { if (e.target.dataset.a === 'x') e.currentTarget.remove(); }); return; }
   scriptEditor.open(n);
@@ -373,44 +374,67 @@ function collabStart(id, role) {
 setInterval(() => {
   if (!collab || !collab.id) return;
   const act = scriptEditor.docs && scriptEditor.active >= 0 ? scriptEditor.docs[scriptEditor.active] : null;
+  const mw = coMouseWorld(), cf = camBasis(cam).f;
   collab.setPresence({
     s: run ? 'Testing Game' : (act ? 'Editing Script' : (sel.length ? 'Selecting Part' : 'Working in Workspace')),
     sel: sel.map(n => n.id).slice(0, 60),
     cur: act ? scriptEditor.cursorState() : null,
-    pos: focusPoint(),
+    pos: mw || focusPoint(),
+    dir: [r3(cf[0]), r3(cf[1]), r3(cf[2])],
     open: scriptEditor.openIds ? scriptEditor.openIds() : [],
   });
   try { scriptEditor.setPeers(collab.peers()); } catch (e) { }
   const sig = coPresenceSig(); if (sig !== coSig) { coSig = sig; if (!run) renderExplorer(); if (teamDlgOpen) updateTeamDlg(); }
 }, 600);
+const CO_UP = new THREE.Vector3(0, 1, 0);
 function coMakeOverlay(color, name) {
   const grp = new THREE.Group();
-  const sphere = new THREE.Mesh(new THREE.SphereGeometry(0.45, 12, 10), new THREE.MeshBasicMaterial({ color }));
-  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.7, 10), new THREE.MeshBasicMaterial({ color }));
-  cone.rotation.x = Math.PI; cone.position.y = -1.15;
+  const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.72, depthWrite: false });
+  const solid = new THREE.MeshBasicMaterial({ color });
+  const sphere = new THREE.Mesh(new THREE.SphereGeometry(0.45, 16, 12), mat);           // genomskinlig sfaer
+  const arrow = new THREE.Group();                                                      // pilen (pekar mot +Y inuti gruppen; roteras mot kamerariktningen)
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.75, 12), solid); cone.position.y = 0.85;
+  const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.85, 8), solid); tail.position.y = 0.05;
+  arrow.add(cone); arrow.add(tail);
   const cv = document.createElement('canvas'); cv.width = 256; cv.height = 48;
   const cx = cv.getContext('2d');
   cx.fillStyle = color; cx.font = 'bold 30px system-ui, sans-serif'; cx.textBaseline = 'middle';
   cx.fillText(String(name || '?'), 4, 24);
   const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthTest: false, transparent: true }));
-  spr.scale.set(6, 1.125, 1); spr.position.y = 1.1;
-  grp.add(sphere); grp.add(cone); grp.add(spr);
+  spr.scale.set(6, 1.125, 1); spr.position.y = 1.15;
+  grp.add(sphere); grp.add(arrow); grp.add(spr);
+  grp.renderOrder = 5;
   const box = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color, depthTest: false, transparent: true, opacity: 0.9 }));
   box.visible = false;
-  return { grp, box };
+  return { grp, arrow, box, tq: new THREE.Quaternion() };
+}
+let coMouse = null;                                                                    // senaste musposition (klientskarm)
+addEventListener('mousemove', e => { coMouse = [e.clientX, e.clientY]; });
+function coMouseWorld() {                                                              // muspositionen i 3D-varlden: ray mot markplanet (eller 30 studs ut)
+  if (!coMouse) return null;
+  const w = vp.clientWidth || 1, h = vp.clientHeight || 1;
+  const rc = canvas.getBoundingClientRect();
+  const r = rayFromScreen(cam, coMouse[0] - rc.left, coMouse[1] - rc.top, w, h); if (!r) return null;
+  const g = rayPlaneY(r.o, r.d, 0);
+  const hit = g || [r.o[0] + r.d[0] * 30, r.o[1] + r.d[1] * 30, r.o[2] + r.d[2] * 30];
+  return [r3(clamp(hit[0], -2000, 2000)), r3(clamp(hit[1], -100, 2000)), r3(clamp(hit[2], -2000, 2000))];
 }
 function collab3D(dt) {
   if (!collab || !collab.id) { for (const o of coOverlays.values()) o.grp.visible = false; return; }
   const peers = collab.peers();
+  const k = Math.min(1, (dt || 0.016) * 8);           // mjuk interpolation: position + rotation följer utan hack
   for (const p of peers) {
     let o = coOverlays.get(p.uid);
     if (!o) { o = coMakeOverlay(p.c, p.n); scene.add(o.grp); scene.add(o.box); coOverlays.set(p.uid, o); }
     o.grp.visible = !!p.pos;
     if (p.pos) {
-      const k = Math.min(1, (dt || 0.016) * 10);
       o.grp.position.x += (p.pos[0] - o.grp.position.x) * k;
       o.grp.position.y += (p.pos[1] - o.grp.position.y) * k;
       o.grp.position.z += (p.pos[2] - o.grp.position.z) * k;
+    }
+    if (p.dir && (p.dir[0] || p.dir[1] || p.dir[2])) {  // pilen pekar dar personen tittar (yav + pitch); slerp gor rotationen mjuk
+      o.tq.setFromUnitVectors(CO_UP, new THREE.Vector3(p.dir[0], p.dir[1], p.dir[2]).normalize());
+      o.arrow.quaternion.slerp(o.tq, k);
     }
     const f = p.sel && p.sel[0] ? findNode(map, p.sel[0]) : null, part = f && isPartCls(f.n.cls) ? f.n : null;
     o.box.visible = !!part;

@@ -244,7 +244,7 @@ function highlight(src) {
 
 // ===================== editorn sjalv =====================
 function createScriptEditor(opts) {
-  const getMap = opts.map, doCommit = opts.commit, pathOf = opts.pathOf, runMode = opts.runMode, collabSave = opts.collabSave;
+  const getMap = opts.map, doCommit = opts.commit, pathOf = opts.pathOf, runMode = opts.runMode, collabSave = opts.collabSave, collabLive = opts.collabLive;
   const FONT_KEY = 'rbx_se_font';
   let fontSize = 13;
   try { const v = parseInt(localStorage.getItem(FONT_KEY)); if (v >= 10 && v <= 28) fontSize = v; } catch (e) { }
@@ -388,9 +388,15 @@ function createScriptEditor(opts) {
   function saveDoc(d) {
     d.node.p.Source = d.ta.value.slice(0, 40000);
     d.saved = d.ta.value;
+    clearTimeout(d.liveT);                          // spara sander direkt => ingen extra live-op behovs
     if (collabSave) { try { collabSave(d.node, d.saved); } catch (e) { } }
     try { doCommit(); } catch (e) { }
     renderTabs();
+  }
+  function liveSync(d) {                            // realtid: skicka koden medan man skriver (debounced, sparar inte lokalt)
+    if (!collabLive || !d) return;
+    clearTimeout(d.liveT);
+    d.liveT = setTimeout(() => { if (d.ta.value !== d.saved) { try { collabLive(d.node, d.ta.value); } catch (e) { } } }, 700);
   }
 
   // ---- tabs + docs ----
@@ -428,7 +434,7 @@ function createScriptEditor(opts) {
       const d = { node, doc, pre, ta, saved: String(node.p.Source || ''), errLine: 0, errMsg: '' };
       ta.value = d.saved;
       docs.push(d); i = docs.length - 1;
-      ta.addEventListener('input', () => { render(d); dirtyCheck(d); onInput(d); });
+      ta.addEventListener('input', () => { render(d); dirtyCheck(d); onInput(d); liveSync(d); });
       ta.addEventListener('scroll', () => { d.pre.scrollTop = ta.scrollTop; d.pre.scrollLeft = ta.scrollLeft; gutterEl.scrollTop = ta.scrollTop; placeErrline(d); closeAC(); renderPeers(); });
       ta.addEventListener('input', () => renderPeers());
       ta.addEventListener('keyup', () => { statusUpdate(d); updateSignature(d); });
@@ -443,6 +449,7 @@ function createScriptEditor(opts) {
   function dirtyCheck(d) { clearTimeout(d.checkT); d.checkT = setTimeout(() => checkDoc(d), 350); renderTabs(); }
 
   function closeDoc(i) {
+    if (docs[i] && docs[i].liveT) clearTimeout(docs[i].liveT);
     const d = docs[i]; if (!d) return;
     if (d.ta.value !== d.saved) saveDoc(d);
     d.doc.remove(); docs.splice(i, 1);
@@ -832,11 +839,13 @@ function createScriptEditor(opts) {
     return { id: d.node.id, l, c0, c1, a, b };
   }
   function refreshSource(node, src) {        // naagon annan sparade: uppdatera bara om jag inte aer mitt inne i egna andringar
+    src = String(src == null ? '' : src).slice(0, 40000);
     const d = docs.find(x => x.node === node);
-    if (!d) return 'closed';
+    if (!d) { node.p.Source = src; return 'closed'; }   // stangt dokument: oppna det senare => faerbsk koden
     if (d.ta.value !== d.saved) return 'dirty';
     d.ta.value = src; d.saved = src; d.node.p.Source = src;
-    if (cur() === d) { render(d); checkDoc(d); }
+    checkDoc(d);
+    if (cur() === d) { placeErrline(d); render(d); }
     return 'ok';
   }
 
