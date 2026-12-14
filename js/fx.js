@@ -4,12 +4,51 @@ const THREE = window.THREE;
 const FACE_DIR = { Top: [0, 1, 0], Bottom: [0, -1, 0], Front: [0, 0, -1], Back: [0, 0, 1], Left: [-1, 0, 0], Right: [1, 0, 0] };
 const MAX_PARTICLES = 2500, MAX_LIGHTS = 12;
 const rnd = (a, b) => a + Math.random() * (b - a);
-let particleCount = 0, tex = null;
-function softTexture() {
-  if (tex) return tex;
-  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
-  const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = gr; g.fillRect(0, 0, 64, 64); tex = new THREE.CanvasTexture(c); return tex;
+let particleCount = 0;
+const TEXES = {};                 // proceduella texturer (Roblox-look): soft | star | fire | smoke
+function makeTex(key, draw) {
+  if (TEXES[key]) return TEXES[key];
+  const c = document.createElement('canvas'); c.width = c.height = 64; draw(c.getContext('2d'), 64);
+  TEXES[key] = new THREE.CanvasTexture(c); return TEXES[key];
+}
+function softTexture() {          // generell mjuk rund blob (explosion m.m.)
+  return makeTex('soft', (g, S) => {
+    const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, S, S);
+  });
+}
+function starTexture() {          // Roblox-default: 4-uddig glittrar-stjaerna med vitt hot-core + glow (particles/sparkles_main)
+  return makeTex('star', (g, S) => {
+    const m = S / 2;
+    const gr = g.createRadialGradient(m, m, 0, m, m, m); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.22, 'rgba(255,255,255,0.5)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, S, S);
+    g.globalCompositeOperation = 'lighter';                 // tva korsformade flares (horisontell + vertikal)
+    for (const [sx, sy] of [[1, 0.09], [0.09, 1]]) {
+      g.save(); g.translate(m, m); g.scale(sx, sy);
+      const fr = g.createRadialGradient(0, 0, 0, 0, 0, m * 0.98); fr.addColorStop(0, 'rgba(255,255,255,0.95)'); fr.addColorStop(0.45, 'rgba(255,255,255,0.28)'); fr.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = fr; g.beginPath(); g.arc(0, 0, m * 0.98, 0, 7); g.fill(); g.restore();
+    }
+  });
+}
+function fireTexture() {          // Roblox flamma: uttraekt blob, ljusast nedtill (base), smalnar upp at (fire_main-look)
+  return makeTex('fire', (g, S) => {
+    const m = S / 2;
+    g.save(); g.translate(m, S * 0.6); g.scale(1, 1.32);    // uttraekt uppat
+    let gr = g.createRadialGradient(0, 0, 0, 0, 0, m * 0.92); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.4, 'rgba(255,255,255,0.62)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.beginPath(); g.arc(0, 0, m * 0.92, 0, 7); g.fill(); g.restore();
+    g.globalCompositeOperation = 'lighter';                 // het karna i basen
+    const cr = g.createRadialGradient(m, S * 0.72, 0, m, S * 0.72, S * 0.3); cr.addColorStop(0, 'rgba(255,255,255,0.95)'); cr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = cr; g.beginPath(); g.arc(m, S * 0.72, S * 0.3, 0, 7); g.fill();
+    g.globalCompositeOperation = 'destination-in';          // smalna av mot toppen (latform)
+    const fade = g.createLinearGradient(0, S, 0, 0); fade.addColorStop(0, 'rgba(0,0,0,1)'); fade.addColorStop(0.55, 'rgba(0,0,0,0.85)'); fade.addColorStop(1, 'rgba(0,0,0,0.15)');
+    g.fillStyle = fade; g.fillRect(0, 0, S, S);
+  });
+}
+function smokeTexture() {         // Roblox rok: oregelbunden puff (flera overlappande blobbar) med mjuk kant
+  return makeTex('smoke', (g, S) => {
+    const blob = (x, y, r, a) => { const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(255,255,255,${a})`); gr.addColorStop(0.6, `rgba(255,255,255,${a * 0.55})`); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
+    blob(32, 32, 26, 0.85); blob(20, 26, 15, 0.6); blob(44, 28, 14, 0.6); blob(26, 44, 13, 0.5); blob(41, 42, 12, 0.5);
+  });
 }
 function cone(d, spread) {            // slumpad riktning inom en kon runt d (enhetsvektor)
   const a = Math.random() * Math.PI * 2, ang = Math.acos(1 - Math.random() * (1 - Math.cos(spread)));
@@ -26,14 +65,15 @@ class Emitter {
   }
   spawn(center, ext) {
     if (particleCount >= MAX_PARTICLES) return;
-    const k = this.cfg, mat = new THREE.SpriteMaterial({ map: softTexture(), transparent: true, depthWrite: false, blending: k.additive ? THREE.AdditiveBlending : THREE.NormalBlending });
+    const k = this.cfg, mat = new THREE.SpriteMaterial({ map: (k.tex === 'star' ? starTexture : k.tex === 'fire' ? fireTexture : k.tex === 'smoke' ? smokeTexture : softTexture)(), transparent: true, depthWrite: false, blending: k.additive ? THREE.AdditiveBlending : THREE.NormalBlending, rotation: k.rot ? rnd(k.rot[0], k.rot[1]) : 0 });
     const sp = new THREE.Sprite(mat); sp.renderOrder = 5;
     const o = k.origin === 'top' ? [center[0] + rnd(-ext[0], ext[0]) * 0.6, center[1] + ext[1], center[2] + rnd(-ext[2], ext[2]) * 0.6]
       : k.origin === 'point' ? [...center] : [center[0] + rnd(-ext[0], ext[0]) * 0.9, center[1] + rnd(-ext[1], ext[1]) * 0.9, center[2] + rnd(-ext[2], ext[2]) * 0.9];
     sp.position.set(...o);
     const d = cone(k.dir, k.spread), sv = rnd(k.speed[0], k.speed[1]);
     this.scene.add(sp); particleCount++;
-    this.parts.push({ sp, v: d.map(x => x * sv), age: 0, life: rnd(k.life[0], k.life[1]) });
+    this.parts.push({ sp, v: d.map(x => x * sv), age: 0, life: rnd(k.life[0], k.life[1]), ph: Math.random() * 6.283,
+      rotV: k.rotSpd ? rnd(k.rotSpd[0], k.rotSpd[1]) : 0, oB: rnd(0.8, 1), wf: rnd(0.75, 1.35) });
   }
   step(dt, center, ext, emit) {
     const k = this.cfg;
@@ -44,8 +84,13 @@ class Emitter {
       const t = q.age / q.life;
       for (let j = 0; j < 3; j++) q.v[j] += k.accel[j] * dt;
       q.sp.position.x += q.v[0] * dt; q.sp.position.y += q.v[1] * dt; q.sp.position.z += q.v[2] * dt;
+      if (k.wobble) q.sp.position.x += Math.sin(q.age * k.wobble[1] * q.wf + q.ph) * k.wobble[0] * dt;   // roken virvlar siode
       const s = Math.max(0.001, k.size[0] + (k.size[1] - k.size[0]) * t); q.sp.scale.set(s, s, 1);
-      q.sp.material.color.copy(this.tmp.copy(this.c0).lerp(this.c1, t)); q.sp.material.opacity = Math.max(0, k.alpha[0] + (k.alpha[1] - k.alpha[0]) * t);
+      if (k.rotSpd) q.sp.material.rotation += q.rotV * dt;
+      let op = Math.max(0, k.alpha[0] + (k.alpha[1] - k.alpha[0]) * t);
+      if (k.twinkle) op *= 0.12 + 0.88 * Math.pow(Math.abs(Math.sin(q.age * k.twinkle + q.ph)), 3);      // Roblox-sparkles: blinkar till och fran
+      else if (k.flicker) op *= q.oB * (0.78 + 0.22 * Math.sin(q.age * 21 + q.ph));                       // elden fladdrar
+      q.sp.material.color.copy(this.tmp.copy(this.c0).lerp(this.c1, t)); q.sp.material.opacity = op;
     }
   }
   dispose() { for (const q of this.parts) { this.scene.remove(q.sp); q.sp.material.dispose(); particleCount--; } this.parts = []; }
@@ -73,19 +118,23 @@ export function createFx(scene, entries, meshOf, findPart) {
     if (!e.part && n.cls !== 'Explosion') continue;        // effekter kräver en del som förälder
     switch (n.cls) {
       case 'ParticleEmitter': {
-        const em = new Emitter(scene, { rate: p.Rate, life: p.Lifetime, speed: p.Speed, spread: p.SpreadAngle * Math.PI / 180, dir: FACE_DIR[p.EmitDirection], accel: p.Acceleration, size: p.Size, c0: p.Color, c1: p.ColorEnd, alpha: [1 - p.Transparency[0], 1 - p.Transparency[1]], additive: p.LightEmission, origin: 'volume' });
+        // Roblox-default-textur (4-uddig glittrar-stjaerna), additiv nar LightEmission
+        const em = new Emitter(scene, { rate: p.Rate, life: p.Lifetime, speed: p.Speed, spread: p.SpreadAngle * Math.PI / 180, dir: FACE_DIR[p.EmitDirection], accel: p.Acceleration, size: p.Size, c0: p.Color, c1: p.ColorEnd, alpha: [1 - p.Transparency[0], 1 - p.Transparency[1]], additive: p.LightEmission, origin: 'volume', tex: 'star' });
         runners.push(dt => { const a = get(); em.step(dt, a.c, a.e, p.Enabled); }); disposers.push(() => em.dispose()); break;
       }
       case 'Fire': {
-        const em = new Emitter(scene, { rate: 14 + p.Size * 4, life: [0.5, 1.1], speed: [p.Heat * 0.25, p.Heat * 0.5], spread: 0.3, dir: [0, 1, 0], accel: [0, 2, 0], size: [p.Size * 0.28, 0.05], c0: p.Color, c1: p.SecondaryColor, alpha: [0.95, 0], additive: true, origin: 'top' });
+        // Roblox Fire: lamga-textur, fladdrar, karna (Color) -> tips (SecondaryColor), krymper till 0
+        const em = new Emitter(scene, { rate: 14 + p.Size * 4, life: [0.45, 1.0], speed: [p.Heat * 0.22, p.Heat * 0.48], spread: 0.32, dir: [0, 1, 0], accel: [0, 2.4, 0], size: [p.Size * 0.3, 0.04], c0: p.Color, c1: p.SecondaryColor, alpha: [0.95, 0], additive: true, origin: 'top', tex: 'fire', flicker: true });
         runners.push(dt => { const a = get(); em.step(dt, a.c, a.e, p.Enabled); }); disposers.push(() => em.dispose()); break;
       }
       case 'Smoke': {
-        const em = new Emitter(scene, { rate: 6, life: [2, 3.5], speed: [p.RiseVelocity * 0.5, p.RiseVelocity], spread: 0.25, dir: [0, 1, 0], accel: [0, 0.3, 0], size: [p.Size * 0.5, p.Size * 2.2], c0: p.Color, c1: p.Color, alpha: [p.Opacity, 0], additive: false, origin: 'top' });
+        // Roblox Smoke: oregelbundna puffar som vaxer, roterar langsamt, virvlar siode och tonar ut
+        const em = new Emitter(scene, { rate: 6, life: [2, 3.5], speed: [p.RiseVelocity * 0.45, p.RiseVelocity], spread: 0.3, dir: [0, 1, 0], accel: [0, 0.35, 0], size: [p.Size * 0.4, p.Size * 2.2], c0: p.Color, c1: p.Color, alpha: [p.Opacity, 0], additive: false, origin: 'top', tex: 'smoke', rot: [-3.14, 3.14], rotSpd: [-0.7, 0.7], wobble: [0.45, 1.3] });
         runners.push(dt => { const a = get(); em.step(dt, a.c, a.e, p.Enabled); }); disposers.push(() => em.dispose()); break;
       }
       case 'Sparkles': {
-        const em = new Emitter(scene, { rate: 14, life: [0.6, 1.3], speed: [0, 1.2], spread: Math.PI, dir: [0, 1, 0], accel: [0, 0.5, 0], size: [0.45, 0], c0: p.SparkleColor, c1: p.SparkleColor, alpha: [1, 0], additive: true, origin: 'volume' });
+        // Roblox Sparkles: sma stjarn-glittrar i hela volymen som blinkar till och fran med vitt hot-core
+        const em = new Emitter(scene, { rate: 14, life: [0.6, 1.3], speed: [0, 1.2], spread: Math.PI, dir: [0, 1, 0], accel: [0, 0.5, 0], size: [0.42, 0], c0: p.SparkleColor, c1: p.SparkleColor, alpha: [1, 0], additive: true, origin: 'volume', tex: 'star', twinkle: 9 });
         runners.push(dt => { const a = get(); em.step(dt, a.c, [a.e[0] + 0.6, a.e[1] + 0.6, a.e[2] + 0.6], p.Enabled); }); disposers.push(() => em.dispose()); break;
       }
       case 'Explosion': {
