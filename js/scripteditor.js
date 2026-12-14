@@ -250,7 +250,7 @@ function createScriptEditor(opts) {
   try { const v = parseInt(localStorage.getItem(FONT_KEY)); if (v >= 10 && v <= 28) fontSize = v; } catch (e) { }
 
   const css = document.createElement('style');
-  css.textContent = `#se{position:fixed;inset:2.5vh 2.5vw;z-index:400;background:#1e1e1e;border:1px solid #3a3d42;border-radius:10px;display:none;flex-direction:column;box-shadow:0 14px 50px rgba(0,0,0,.65);color:#d7dadd;font:13px sans-serif;overflow:hidden}
+  css.textContent = `#se{position:absolute;inset:0;z-index:45;background:#1e1e1e;border:0;border-radius:0;display:none;flex-direction:column;color:#d7dadd;font:13px sans-serif;overflow:hidden}
 #se *{box-sizing:border-box}
 #sebar{display:flex;flex-direction:column}
 #sebar.inmain{position:absolute;top:0;left:0;right:0;z-index:40;box-shadow:0 2px 10px rgba(0,0,0,.45)}
@@ -325,8 +325,9 @@ function createScriptEditor(opts) {
     se.style.display = 'none'; worldOn = true;
     mountBar('host'); renderTabs(); closeAC(); findEl.classList.remove('on');
   }
+  function mountSe() { const h = barHost(); if (se.parentNode !== h) h.appendChild(se); }
   function showScript(i) {
-    worldOn = false; mountBar('se'); se.style.display = 'flex';
+    worldOn = false; mountSe(); mountBar('se'); se.style.display = 'flex';
     switchTo(i);
   }
   let charW = 7.2, LH = 19;
