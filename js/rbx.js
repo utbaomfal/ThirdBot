@@ -561,6 +561,7 @@ export function createRbx(ctx) {
   const faceNode = mkNode('Decal', 'face', { Texture: 'rbxasset://textures/face.png', Face: 'Front' }); faceNode.virtual = true; faceNode.__par = headNode; headNode.c.push(faceNode);
   const LIMBS = [[torsoNode, 0, 3], [laNode, -1.5, 3], [raNode, 1.5, 3], [llNode, -0.5, 1], [rlNode, 0.5, 1]];
   charNode.c.push(headNode, torsoNode, laNode, raNode, llNode, rlNode, hrpNode, humNode); for (const c of charNode.c) setParentLink(c, charNode); setParentLink(charNode, wsN);
+  for (const c of [hrpNode, headNode, torsoNode, laNode, raNode, llNode, rlNode]) MK.decorate(c);   // x/y/z/sx-alias: fx-motorns live() laeser laege/stoerlek live (Trail/Beam/particles pa karaktaeren)
   hrpNode.virtual = headNode.virtual = true;
   rbx.charNode = charNode;
   // Optimerat: atervanvander 7 persistenta position-arrayer istaellet foer att allokera 7 nya per frame

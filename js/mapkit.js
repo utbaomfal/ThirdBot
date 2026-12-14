@@ -378,6 +378,14 @@ export function collectWorld(map) {
   return out;
 }
 
+export function collectFxFromTree(root, out = [], parent = null) {   // fx i ett runtime-träd (t.ex. karaktären): fångar upp Trail/Beam/Particle m.m. som scripts satt på karaktärsdelar
+  for (const n of root.c || []) {
+    if (FX_CLASSES.has(n.cls)) out.push({ inst: n, part: parent && isPartCls(parent.cls) ? parent : null });
+    collectFxFromTree(n, out, n);
+  }
+  return out;
+}
+
 // Bygger hela världen i en scen (spelet).
 export function buildWorld(scene, map) {
   const world = collectWorld(map), settled = settle(world.parts, map.baseplate.enabled);

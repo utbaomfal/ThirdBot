@@ -15,7 +15,7 @@ const [{ createCharacters, mat, angleLerp, createChat }, { createPhysics }, { cr
 ]);
 
 const MAP = window.GAME_MAP || null;   // karta byggd i Studio (annars den vanliga sandboxen)
-const { buildWorld, sanitizeMap, renderGui, createWorldGuis, camFromThree, tickViewports, findNode, collectWorld, decorateAll, makePartMesh, updatePartMesh, refreshDecor, colliderOf, walk, isPartCls, newInstance, ROOT_KEYS } = await import('./mapkit.js' + V);
+const { buildWorld, sanitizeMap, renderGui, createWorldGuis, camFromThree, tickViewports, findNode, collectWorld, collectFxFromTree, decorateAll, makePartMesh, updatePartMesh, refreshDecor, colliderOf, walk, isPartCls, newInstance, ROOT_KEYS } = await import('./mapkit.js' + V);
 const { createSounds } = await import('./sounds.js' + V);
 const { createRagdoll, oof } = await import('./ragdoll.js' + V);
 const { createGameMenu } = await import('./gamemenu.js' + V);
@@ -120,9 +120,21 @@ function rebuildWorldGuis() {
   const wg = collectWorld(MAPDATA).guis;
   if (wg.length) worldGuis = createWorldGuis(worldLayer, wg, mapRuntime.meshOf, { interactive: true, onEvent: onGuiEvent, occluded });
 }
+let charIdx = null;                                  // id -> { n, par } foer karaktaerstraedet (lat byggt, ogiltigfoeres vid fx-rebuild)
+function charIndex() {
+  if (charIdx) return charIdx;
+  charIdx = new Map();
+  if (rbx && rbx.charNode) { const go = (n, par) => { charIdx.set(n.id, { n, par }); for (const k of n.c) go(k, n); }; go(rbx.charNode, null); }
+  return charIdx;
+}
 function rebuildFx() {
   if (fx) fx.dispose();
-  fx = createFx(scene, collectWorld(MAPDATA).fx, mapRuntime.meshOf, id => (findNode(MAPDATA, id) || {}).n, n => (findNode(MAPDATA, n.id) || {}).p);   // sista arg: parentOf (foer Attachment-ankare)
+  charIdx = null;                                    // indexet byggs om latast vid naesta uppslag
+  const entries = collectWorld(MAPDATA).fx;
+  if (rbx && rbx.charNode) collectFxFromTree(rbx.charNode, entries);   // fx som scripts skapat pa karaktaeren (t.ex. Trail/Attachment under Torso)
+  fx = createFx(scene, entries, mapRuntime.meshOf,
+    id => (findNode(MAPDATA, id) || {}).n || (charIndex().get(id) || {}).n,          // findPart: kartan ELLER karaktaeren
+    n => (charIndex().get(n.id) || {}).par || (findNode(MAPDATA, n.id) || {}).p);    // parentOf (foer Attachment-ankare)
 }
 let rbx = null, guiLayer = null, worldLayer = null;
 const onGuiEvent = (n, t, e) => { if (rbx) rbx.onGuiEvent(n, t, e); };
