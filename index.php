@@ -107,7 +107,7 @@ h2{margin:26px 0 12px;font-size:18px;font-weight:800}
   <div class="sh">You</div>
   <a href="profile.php<?= $me ? '?u=' . htmlspecialchars($me['username']) : '' ?>"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6"/></svg>Avatar</a>
   <a href="profile.php<?= $me ? '?u=' . htmlspecialchars($me['username']) : '' ?>#wardrobe"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16M7 9h2M15 9h2"/></svg>Inventory</a>
-  <a href="#friends"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.8a3.4 3.4 0 0 1 0 6.4M18.5 14.4c1.9.8 3 2.7 3 5.6"/></svg>Friends</a>
+  <a href="friends.php"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.8a3.4 3.4 0 0 1 0 6.4M18.5 14.4c1.9.8 3 2.7 3 5.6"/></svg>Friends</a>
   <a href="profile.php<?= $me ? '?u=' . htmlspecialchars($me['username']) : '' ?>"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="10" r="3"/><path d="M6.5 18.4c1-2.6 3-4 5.5-4s4.5 1.4 5.5 4"/></svg>Profile</a>
 </aside>
 <main>

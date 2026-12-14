@@ -131,7 +131,7 @@ export function createGameMenu(o) {
   function renderHelp() {
     const R = [['Move', '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrow keys'], ['Jump', '<kbd>Space</kbd>'], ['Rotate the camera', 'Hold <kbd>Right mouse</kbd> and drag'], ['Zoom', '<kbd>Mouse wheel</kbd>'], ['Shift Lock', '<kbd>Shift</kbd>'],
       ['Chat', '<kbd>/</kbd> or <kbd>Enter</kbd>'], ['Open this menu', '<kbd>Esc</kbd>'], ['Respawn (in the menu)', '<kbd>R</kbd>'], ['Leave the game (in the menu)', '<kbd>L</kbd>'], ['Interact with seats / prompts', 'Walk up to them']];
-    panel.innerHTML = `<h3>Help</h3><div class="hk">${R.map(([a, b]) => `<div style="font-weight:700">${a}</div><div>${b}</div>`).join('')}</div><div class="note">Tip: you can add friends from the Players tab and see which friends are online on the Home page.</div>`;
+    panel.innerHTML = `<h3>Help</h3><div class="hk">${R.map(([a, b]) => `<div style="font-weight:700">${a}</div><div>${b}</div>`).join('')}</div><div class="note">Tip: you can add friends from the Players tab and see which friends are playing on the Friends page.</div>`;
   }
   function renderRecord() {
     const rec = o.rec.active();

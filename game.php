@@ -25,6 +25,7 @@ site_head($e['name'], $me, '<style>
 .bar{height:5px;border-radius:3px;background:#E3E4E5;margin-top:12px;overflow:hidden}.bar i{display:block;height:100%;background:var(--green)}
 .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));background:var(--card);border-radius:10px;overflow:hidden;margin-top:20px}.facts div{padding:12px 14px;box-shadow:inset -1px -1px 0 var(--line)}.facts b{display:block;font-size:11px;color:var(--sub);font-weight:700;text-transform:uppercase;letter-spacing:.04em}.facts span{font-weight:700;font-size:15px}
 .desc{white-space:pre-wrap;word-break:break-word}.warn{color:var(--red);font-size:13px;margin-top:8px}.tools{margin-top:10px;display:flex;gap:8px;flex-wrap:wrap}
+.pl{display:flex;flex-wrap:wrap;gap:10px}.pl a{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:99px;padding:5px 14px 5px 5px;color:var(--text);text-decoration:none;font-weight:700;font-size:13px;transition:transform .1s}.pl a:hover{transform:translateY(-1px)}.pl .pav{width:28px;height:28px;border-radius:50%;color:#fff;font-weight:800;font-size:14px;line-height:28px;text-align:center}
 </style>');
 ?>
 <div class="wrap">
@@ -59,12 +60,28 @@ site_head($e['name'], $me, '<style>
   <h2>About</h2>
   <div class="card desc"><?= $e['desc'] !== '' ? h($e['desc']) : '<span class="sub">The creator has not written a description yet.</span>' ?></div>
 
+  <h2>Active players <span class="sub" id="apc" style="font-weight:600;font-size:15px"></span></h2>
+  <div class="card"><div class="pl" id="apl"><span class="sub"><?= $me ? 'Checking who is playing…' : 'Log in to see who is playing right now.' ?></span></div></div>
+
   <h2>Related games</h2>
   <?php if ($related): ?><div class="grid"><?php foreach ($related as $r) echo game_card($r, $accounts); ?></div>
   <?php else: ?><div class="empty">No related games yet.</div><?php endif; ?>
 </div>
 <script>
 const ID = <?= json_encode($id) ?>, LOGGED = <?= $me ? 'true' : 'false' ?>;
+// ---------- Active players (uppdateras var 30:e sekund, som Roblox) ----------
+const aesc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+async function loadPlayers() {
+  if (!LOGGED) return;
+  const j = await fetch('social.php?action=game_players&id=' + encodeURIComponent(ID), { cache: 'no-store' }).then(r => r.json()).catch(() => ({}));
+  const el = document.getElementById('apl'); if (!el || !j.ok) return;
+  const ps = j.players || [];
+  document.getElementById('apc').textContent = ps.length ? '(' + ps.length + ')' : '';
+  el.innerHTML = ps.length ? ps.map(p => { const hue = (p.id * 47) % 360;
+    return `<a href="profile.php?u=${encodeURIComponent(p.username)}"><span class="pav" style="background:hsl(${hue},45%,42%)">${aesc((p.display || '?')[0].toUpperCase())}</span>${aesc(p.display)}</a>`; }).join('')
+    : '<span class="sub">No one is playing right now. Be the first!</span>';
+}
+loadPlayers(); setInterval(() => { if (!document.hidden) loadPlayers(); }, 30000);
 const $ = i => document.getElementById(i);
 async function call(a, body) {
   if (!LOGGED) { location.href = 'login.php?next=' + encodeURIComponent('game.php?g=' + ID); return null; }

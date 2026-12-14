@@ -28,13 +28,15 @@ function presence_info($uid, $viewer, $idx) {
 }
 
 if ($action === 'friends') {
+    $all = ($_GET['all'] ?? '') === '1';           // all=1: offline-vanner inkluderas (friends.php); home-stripet anvander default (bara online)
     $list = [];
     foreach ($mine['friends'] ?? [] as $fid) {
         $u = $db['users'][(string)$fid] ?? null; if (!$u) continue;
-        $pi = presence_info($fid, $me, $idx); if ($pi['status'] === 'offline') continue;      // offline visas inte
+        $pi = presence_info($fid, $me, $idx); if ($pi['status'] === 'offline' && !$all) continue;      // offline visas inte pa startsidan
         $list[] = person($u) + $pi;
     }
-    usort($list, fn($a, $b) => [$a['status'] === 'ingame' ? 0 : 1, strtolower($a['display'])] <=> [$b['status'] === 'ingame' ? 0 : 1, strtolower($b['display'])]);
+    $rank = fn($s) => $s === 'ingame' ? 0 : ($s === 'offline' ? 2 : 1);
+    usort($list, fn($a, $b) => [$rank($a['status']), strtolower($a['display'])] <=> [$rank($b['status']), strtolower($b['display'])]);
     $req = []; foreach ($mine['reqIn'] ?? [] as $rid) if (isset($db['users'][(string)$rid])) $req[] = person($db['users'][(string)$rid]);
     out(['ok' => true, 'friends' => $list, 'total' => count($mine['friends'] ?? []), 'requests' => $req]);
 }
@@ -44,6 +46,22 @@ if ($action === 'status') {
     out(['ok' => true, 'states' => (object)$res]);
 }
 if ($action === 'blocked') { $b = []; foreach ($mine['blocked'] ?? [] as $i) if (isset($db['users'][(string)$i])) $b[] = person($db['users'][(string)$i]); out(['ok' => true, 'blocked' => $b, 'ids' => array_values($mine['blocked'] ?? [])]); }
+if ($action === 'game_players') {                 // vem spelar i ett visst spel just nu (spelsidans "Active players")
+    $g = (string)($_GET['id'] ?? '');
+    if ($g !== 'sandbox' && !(gm_valid_id($g) && isset($idx[$g]) && gm_can_view($idx[$g], $meId))) fail('Game not found.', 404);
+    $players = []; $now = time();
+    foreach (glob(pres_dir() . '/*.json') ?: [] as $f) {
+        if (count($players) >= 60) break;
+        $d = json_decode((string)@file_get_contents($f), true);
+        if (!is_array($d) || $now - (int)($d['t'] ?? 0) > PRES_ONLINE_SECS || ($d['game'] ?? null) !== $g) continue;
+        $uid = (int)basename($f, '.json');
+        if (isset($players[$uid])) continue;
+        $u = $uid === $meId ? $mine : ($db['users'][(string)$uid] ?? null); if (!$u) continue;   // man ser ocksa sig sjalv (som Roblox)
+        $players[$uid] = person($u);
+    }
+    usort($players, fn($a, $b) => strcasecmp($a['display'], $b['display']));
+    out(['ok' => true, 'players' => array_values($players)]);
+}
 if ($action === 'presence_of') {
     $i = (int)($_GET['id'] ?? 0); if (!in_array($i, $mine['friends'] ?? [], true)) out(['ok' => true, 'status' => 'offline']);
     out(['ok' => true] + presence_info($i, $me, $idx));
