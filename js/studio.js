@@ -838,26 +838,26 @@ function numIn(attrs, v, def, extra = '') {
   const lim = (def.min !== undefined ? ` min="${def.min}"` : '') + (def.max !== undefined ? ` max="${def.max}"` : '');
   return `<input type="number" ${attrs} value="${fmt(v)}"${lim} step="${def.step ?? (def.t === 'int' ? 1 : 0.1)}" ${extra}>`;
 }
-function propRow(n, k, def) {
+function propRow(n, k, def, mixed) {
   const v = n.p[k], lab = esc(def.label || k), a = `data-k="${k}"`;
   const row = (l, c) => `<div class="pr"><label title="${esc(k)}">${l}</label>${c}</div>`;
   switch (def.t) {
-    case 'bool': return row(lab, `<input type="checkbox" ${a} ${v ? 'checked' : ''}>`);
+    case 'bool': return row(lab, `<input type="checkbox" ${a} ${mixed ? 'data-mixed="1"' : (v ? 'checked' : '')}>`);
     case 'color': return row(lab, `<input type="color" ${a} value="${esc(v)}">`);
-    case 'num': case 'int': return row(lab, numIn(a, v, def));
+    case 'num': case 'int': return row(lab, numIn(a, mixed ? '' : v, def));
     case 'code': return row(lab, run && n.cls === 'Script' ? `<span style="color:var(--sub);font-size:11px">🔒 Server-side – not accessible from the client</span>` : `<button data-edit="1" class="btn">Edit script…</button>`);
-    case 'str': return row(lab, k === 'CollisionGroup' ? selectHTML(a, v, cgOptions(v)) : `<input type="text" ${a} value="${esc(v)}" maxlength="${def.max || 200}">`);
-    case 'asset': return row(lab, `<input type="text" ${a} value="${esc(v)}" placeholder="rbxassetid://123456 or 123456" maxlength="300">`);
+    case 'str': return row(lab, k === 'CollisionGroup' ? selectHTML(a, v, cgOptions(v)) : `<input type="text" ${a} value="${mixed ? '' : esc(v)}" ${mixed ? 'placeholder="(mixed)"' : `maxlength="${def.max || 200}"`}>`);
+    case 'asset': return row(lab, `<input type="text" ${a} value="${mixed ? '' : esc(v)}" placeholder="${mixed ? '(mixed)' : 'rbxassetid://123456 or 123456'}" maxlength="300">`);
     case 'url': return row(lab, `<input type="text" ${a} value="${esc(v)}" placeholder="https://…" maxlength="300">`);
     case 'enum': return row(lab, selectHTML(a, v, def.o.map(x => [x, x])));
     case 'ref': {
       const o = [[0, '(none)']]; for (const r of MK.ROOT_KEYS) walk(map[r], m => { if (m !== n) o.push([m.id, `${m.name} (${m.cls})`]); });
       return row(lab, selectHTML(a, v, o));
     }
-    case 'vec2': case 'vec3': return row(lab, `<div class="xyz">${v.map((x, i) => numIn(`${a} data-i="${i}"`, x, def)).join('')}</div>`);
-    case 'udim': return row(lab + ' <small>(S, px)</small>', `<div class="two">${numIn(`${a} data-i="0"`, v[0], { ...def, min: -10, max: 10, step: 0.05 })}${numIn(`${a} data-i="1"`, v[1], { ...def, min: -5000, max: 5000, step: 1 })}</div>`);
-    case 'udim2': return row(lab + ' X', `<div class="two">${numIn(`${a} data-i="0"`, v[0], { min: -10, max: 10, step: 0.05 })}${numIn(`${a} data-i="1"`, v[1], { min: -5000, max: 5000, step: 1 })}</div>`)
-      + row(lab + ' Y', `<div class="two">${numIn(`${a} data-i="2"`, v[2], { min: -10, max: 10, step: 0.05 })}${numIn(`${a} data-i="3"`, v[3], { min: -5000, max: 5000, step: 1 })}</div>`);
+    case 'vec2': case 'vec3': return row(lab, `<div class="xyz">${v.map((x, i) => numIn(`${a} data-i="${i}"`, mixed ? '' : x, def)).join('')}</div>`);
+    case 'udim': return row(lab + ' <small>(S, px)</small>', `<div class="two">${numIn(`${a} data-i="0"`, mixed ? '' : v[0], { ...def, min: -10, max: 10, step: 0.05 })}${numIn(`${a} data-i="1"`, mixed ? '' : v[1], { ...def, min: -5000, max: 5000, step: 1 })}</div>`);
+    case 'udim2': return row(lab + ' X', `<div class="two">${numIn(`${a} data-i="0"`, mixed ? '' : v[0], { min: -10, max: 10, step: 0.05 })}${numIn(`${a} data-i="1"`, mixed ? '' : v[1], { min: -5000, max: 5000, step: 1 })}</div>`)
+      + row(lab + ' Y', `<div class="two">${numIn(`${a} data-i="2"`, mixed ? '' : v[2], { min: -10, max: 10, step: 0.05 })}${numIn(`${a} data-i="3"`, mixed ? '' : v[3], { min: -5000, max: 5000, step: 1 })}</div>`);
   }
   return '';
 }
@@ -886,36 +886,49 @@ function renderProps() {
       <div class="none">Tip: use <b>+</b> next to Workspace or StarterGui in the Explorer to insert objects. Drag objects in the Explorer to change their Parent.</div>`;
     return;
   }
-  const n = sel[0], props = propsOf(n);
-  h += `<div class="sec">${sel.length > 1 ? sel.length + ' objects (editing the first)' : esc(n.cls)}</div>
-    <div class="pr"><label>Name</label><input type="text" data-name="1" value="${esc(n.name)}" maxlength="40"></div>
-    <div class="pr"><label>ClassName</label><input type="text" value="${esc(n.cls)}" disabled></div>
-    ${run && !findNode(map, n.id) ? '' : `<div class="pr"><label>Parent</label>${selectHTML('data-parent="1"', (() => { const p = parentOf(n); return p ? String(p.id) : rootOf(n); })(), parentOptions(n))}</div>`}`;
+  const n = sel[0];
+  let props;
+  if (sel.length > 1) {
+    // Multi-val: visa bara properties som ALLA markerade har (samma namn + datatyp), som i Roblox Studio
+    const defs = sel.map(q => propsOf(q));
+    props = {};
+    for (const [k, d] of Object.entries(defs[0])) if (defs.every(dd => dd[k] && dd[k].t === d.t)) props[k] = d;
+  } else props = propsOf(n);
+  h += `<div class="sec">${sel.length > 1 ? sel.length + ' objects selected' : esc(n.cls)}</div>
+    <div class="pr"><label>Name</label><input type="text" data-name="1" value="${sel.some(q => q.name !== n.name) ? '' : esc(n.name)}" maxlength="40"${sel.some(q => q.name !== n.name) ? ' placeholder="(mixed)"' : ''}></div>
+    ${sel.length === 1 ? `<div class="pr"><label>ClassName</label><input type="text" value="${esc(n.cls)}" disabled></div>
+    ${run && !findNode(map, n.id) ? '' : `<div class="pr"><label>Parent</label>${selectHTML('data-parent="1"', (() => { const p = parentOf(n); return p ? String(p.id) : rootOf(n); })(), parentOptions(n))}</div>`}` : ''}`;
   const why = hiddenReason(n); if (why) h += `<div class="none warn">${esc(why)}</div>`;
   const groups = {}; for (const [k, d] of Object.entries(props)) (groups[d.g || 'Data'] = groups[d.g || 'Data'] || []).push([k, d]);
   const order = [...GROUP_ORDER.filter(g => groups[g]), ...Object.keys(groups).filter(g => !GROUP_ORDER.includes(g))];
-  for (const g of order) h += `<div class="sec">${esc(g)}</div>` + groups[g].map(([k, d]) => propRow(n, k, d)).join('');
+  const multi = sel.length > 1;
+  for (const g of order) h += `<div class="sec">${esc(g)}</div>` + groups[g].map(([k, d]) => propRow(n, k, d, multi && sel.some(q => JSON.stringify(q.p[k]) !== JSON.stringify(n.p[k])))).join('');
   el.innerHTML = h;
+  el.querySelectorAll('input[data-mixed]').forEach(c => { c.indeterminate = true; });
 }
-function syncProps() {        // uppdatera siffror medan man drar (utan att bygga om panelen)
+function syncProps() {        // live-uppdatering nar vaerdet aendrats annat hall (t.ex. gizmo-drag eller script i testlaage)
   const n = sel[0]; if (!n) return;
   document.querySelectorAll('#props [data-k]').forEach(i => {
-    if (document.activeElement === i || i.type === 'checkbox' || i.type !== 'number') return;
+    if (document.activeElement === i) return;
     const v = n.p[i.dataset.k]; if (v === undefined) return;
-    i.value = fmt(i.dataset.i !== undefined ? v[+i.dataset.i] : v);
+    if (i.type === 'checkbox') i.checked = !!v;
+    else if (i.type === 'color') { try { i.value = v; } catch (e) { } }
+    else if (i.type === 'number') i.value = fmt(i.dataset.i !== undefined ? v[+i.dataset.i] : v);
+    else if (i.tagName === 'SELECT' && [...i.options].some(o => o.value === String(v))) i.value = String(v);
+    else if (i.tagName === 'INPUT' && i.type === 'text') i.value = v;
   });
 }
-const PRIMARY_ONLY = new Set(['Position', 'Size']);
 function applyProp(el, finalize) {
   const k = el.dataset.k, i = el.dataset.i, first = sel[0]; if (!first) return;
+  const firstDef = propsOf(first)[k]; if (!firstDef) return;
   let raw;
   if (el.type === 'checkbox') raw = el.checked;
   else if (el.type === 'number') { raw = parseFloat(el.value); if (!Number.isFinite(raw)) return; }
   else raw = el.value;
-  for (const n of (PRIMARY_ONLY.has(k) ? [first] : sel.filter(q => q.cls === first.cls))) {
-    const def = propsOf(n)[k]; if (!def) continue;
+  for (const n of sel) {                      // som i Roblox: gemensam property aendras i ALLA markerade
+    const def = propsOf(n)[k]; if (!def || def.t !== firstDef.t) continue;
     let nv;
-    if (i !== undefined) { const arr = [...n.p[k]]; arr[+i] = raw; nv = cleanProp(def, arr); }
+    if (i !== undefined) { if (!Array.isArray(n.p[k])) continue; const arr = [...n.p[k]]; arr[+i] = raw; nv = cleanProp(def, arr); }
     else nv = cleanProp(def, def.t === 'ref' || def.t === 'int' ? Number(raw) : raw);
     const old = n.p[k];
     n.p[k] = nv;
@@ -927,13 +940,13 @@ function applyProp(el, finalize) {
 }
 $('#props').addEventListener('input', e => {
   const el = e.target;
-  if (el.dataset.name) { sel[0].name = el.value.slice(0, 40) || sel[0].cls; renderExplorer(); return; }
+  if (el.dataset.name) { for (const q of sel) q.name = el.value.slice(0, 40) || q.cls; renderExplorer(); return; }
   if (el.dataset.k && el.tagName !== 'SELECT' && el.type !== 'checkbox') applyProp(el, false);
   if (el.dataset.w === 'color' || el.dataset.w === 'sky') { if (el.dataset.w === 'color') map.baseplate.color = el.value; else map.sky = el.value; rebuildBase(); }
 });
 $('#props').addEventListener('change', e => {
   const el = e.target;
-  if (el.dataset.name) { sel[0].name = el.value.slice(0, 40) || sel[0].cls; commit(true); return; }
+  if (el.dataset.name) { for (const q of sel) q.name = el.value.slice(0, 40) || q.cls; commit(true); return; }
   if (el.dataset.parent && run) { renderProps(); return; }
   if (el.dataset.parent) { const v = el.value, n = sel[0]; if (!moveTo(n, /^\d+$/.test(v) ? (findNode(map, +v) || {}).n : v)) renderProps(); return; }
   if (el.dataset.k) {
