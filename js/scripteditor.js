@@ -256,18 +256,18 @@ function createScriptEditor(opts) {
 #sebar.inmain{position:absolute;top:0;left:0;right:0;z-index:40;box-shadow:0 2px 10px rgba(0,0,0,.45)}
 #se .tabrow,#sebar .tabrow{display:flex;align-items:stretch;gap:0;padding:0 6px;background:#2d2d30;border-bottom:1px solid #1e1e1e;flex:none;overflow:hidden}
 #se .crumbline,#sebar .crumbline{flex:none;padding:3px 12px 4px;background:#1e1e1e;color:#9d9d9d;font-size:11px;border-bottom:1px solid #2d2d30;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:none}
-#se .tabs{display:flex;gap:2px;overflow-x:auto;flex:1;scrollbar-width:thin}
-#se .tab{display:flex;align-items:center;gap:6px;padding:7px 9px;color:#cccccc;cursor:pointer;white-space:nowrap;font-size:12px;user-select:none;border-right:1px solid #252526;border-top:2px solid transparent;background:transparent}
-#se .tab:hover{background:#3a3d41}
-#se .tab.on{background:#264f78;color:#fff;border-top:2px solid #9cd2ff}
-#se .tab .ico{font-size:11px;opacity:.85}
-#se .tab .dot{width:7px;height:7px;border-radius:50%;background:#e5c07b;display:none;flex:none}
-#se .tab.dirty .dot{display:block}
-#se .tab .x{opacity:.45;cursor:pointer;padding:0 3px;border-radius:3px}
-#se .tab .x:hover{opacity:1;background:#4a4d52;color:#fff}
-#se .btns{display:flex;gap:6px;flex:none}
-#se button{background:#3b6fd4;color:#fff;border:0;border-radius:5px;padding:5px 12px;cursor:pointer;font-size:12px}
-#se button.g{background:#44494f}
+#sebar .tabs{display:flex;gap:2px;overflow-x:auto;flex:1;scrollbar-width:thin}
+#sebar .tab{display:flex;align-items:center;gap:6px;padding:7px 9px;color:#cccccc;cursor:pointer;white-space:nowrap;font-size:12px;user-select:none;border-right:1px solid #252526;border-top:2px solid transparent;background:transparent}
+#sebar .tab:hover{background:#3a3d41}
+#sebar .tab.on{background:#264f78;color:#fff;border-top:2px solid #9cd2ff}
+#sebar .tab .ico{font-size:11px;opacity:.85}
+#sebar .tab .dot{width:7px;height:7px;border-radius:50%;background:#e5c07b;display:none;flex:none}
+#sebar .tab.dirty .dot{display:block}
+#sebar .tab .x{opacity:.45;cursor:pointer;padding:0 3px;border-radius:3px}
+#sebar .tab .x:hover{opacity:1;background:#4a4d52;color:#fff}
+#sebar .btns{display:flex;gap:6px;flex:none}
+#sebar button{background:#3b6fd4;color:#fff;border:0;border-radius:5px;padding:5px 12px;cursor:pointer;font-size:12px}
+#sebar button.g{background:#44494f}
 #se .main{flex:1;display:flex;min-height:0;position:relative}
 #se .gutter{width:58px;flex:none;background:#1e1e1e;color:#858585;text-align:right;padding:8px 10px 8px 0;overflow:hidden;white-space:pre;user-select:none;font-family:Consolas,'Courier New',monospace}
 #se .gutter .err{color:#ff7b72;font-weight:bold}
