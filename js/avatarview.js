@@ -67,8 +67,8 @@ async function studio(cfg) {
   const chars = createCharacters(scene, { character: { ...cfg.character, nameTag: false }, animation: cfg.animation }, RIG);
   return _studio = { THREE, renderer, scene, camera, chars };
 }
-export function avatarImage(seed, cfg, eq = []) {
-  const key = seed + '|' + (Array.isArray(eq) ? eq.join(',') : '');
+export function avatarImage(seed, cfg, eq = [], kind = 'AvatarBust') {
+  const key = seed + '|' + (Array.isArray(eq) ? eq.join(',') : '') + '|' + kind;
   if (_cache.has(key)) return _cache.get(key);
   const p = (async () => {
     const { THREE, renderer, scene, camera, chars } = await studio(cfg);
@@ -78,7 +78,12 @@ export function avatarImage(seed, cfg, eq = []) {
     if (Array.isArray(eq) && eq.length) im.applyEquipped(av, eq, true);
     av.rotation.y = 0; av.updateMatrixWorld(true);
     const bb = new THREE.Box3().setFromObject(av), size = bb.getSize(new THREE.Vector3()), cx = (bb.min.x + bb.max.x) / 2, cz = (bb.min.z + bb.max.z) / 2;
-    const frame = size.y * 0.6, dist = (frame / 2) / Math.tan(THREE.MathUtils.degToRad(13)), ty = bb.max.y - frame * 0.5 + size.y * 0.05;
+    // Inkolning per ThumbnailType (som Roblox): HeadShot = bara huvudet, AvatarBust = huvud + torso, AvatarThumbnail = hela kroppen
+    const full = kind === 'AvatarThumbnail';
+    const frame = size.y * (full ? 1.12 : kind === 'AvatarBust' ? 0.52 : 0.26);
+    const ty = full ? (bb.min.y + bb.max.y) / 2 : bb.max.y - size.y * (kind === 'AvatarBust' ? 0.26 : 0.14);
+    const tan = Math.tan(THREE.MathUtils.degToRad(13));
+    const dist = (full ? Math.max(frame / 2, Math.max(size.x, size.z) / 2 + 0.4) : frame / 2 + 0.15) / tan;   // helkropp: även bredden (armarna) ska passa
     camera.position.set(cx, ty, cz + dist); camera.lookAt(cx, ty, cz); renderer.render(scene, camera);
     const url = renderer.domElement.toDataURL('image/png'); chars.removeAvatar(av); return url;
   })();

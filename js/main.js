@@ -302,7 +302,7 @@ function startScripts() {
           const seed = me ? (identity.seed || identity.num) : (uid > 0 ? uid : (identity.seed || identity.num));
           let eq = me ? identity.eq : [];
           try { if (!me && uid > 0) eq = (await v.equipOf([uid]))[uid] || []; } catch (e) { }
-          return v.avatarImage(seed, CFG, eq || []);
+          return v.avatarImage(seed, CFG, eq || [], ttype);   // HeadShot/Bust/AvatarThumbnail styr inramningen
         },
       },
     });

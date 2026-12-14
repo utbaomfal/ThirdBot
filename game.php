@@ -106,15 +106,21 @@ const del = $('del'); if (del) del.onclick = async () => { if (!confirm('Delete 
 // Portratt med klador/hattar for Active players-listan.
 const CFGP = <?= json_encode(['character' => $cfg['character'], 'animation' => $cfg['animation']]) ?>;
 window.paintPlayers = async () => {
-  const { avatarImage, equipOf } = await import('./js/avatarview.js?v=<?= (int)max(array_map('filemtime', glob(__DIR__ . '/js/*.js'))) ?>');
-  const els = [...document.querySelectorAll('#apl a[data-uid] .pav')].filter(s => !s.style.backgroundImage);
-  if (!els.length) return;
-  const eq = await equipOf([...new Set(els.map(s => +s.closest('a').dataset.uid))]);
-  for (const s of els) {
-    const uid = +s.closest('a').dataset.uid;
-    avatarImage(uid, CFGP, eq[uid] || []).then(src => { s.style.backgroundImage = `url(${src})`; s.style.backgroundSize = 'cover'; s.style.backgroundPosition = 'center 20%'; s.textContent = ''; }).catch(() => { });
-  }
+  try {
+    const { avatarImage, equipOf } = await import('./js/avatarview.js?v=<?= (int)max(array_map('filemtime', glob(__DIR__ . '/js/*.js'))) ?>');
+    const eq = await equipOf([...new Set([...document.querySelectorAll('#apl a[data-uid]')].map(a => +a.dataset.uid))]);
+    for (const a of document.querySelectorAll('#apl a[data-uid]')) {
+      const s = a.querySelector('.pav');
+      if (!a.isConnected || !s || s.style.backgroundImage) continue;
+      const uid = +a.dataset.uid;
+      avatarImage(uid, CFGP, eq[uid] || [], 'HeadShot').then(src => {
+        if (!s.isConnected) return;
+        s.style.backgroundImage = `url(${src})`; s.style.backgroundSize = 'cover'; s.style.backgroundPosition = 'center'; s.textContent = '';
+      }).catch(e => console.warn('[vortex] spelarportraett misslyckades:', e));
+    }
+  } catch (e) { console.warn('[vortex] spelarportraett misslyckades:', e); }
 };
 window.paintPlayers();
+new MutationObserver(() => window.paintPlayers()).observe(document.body, { childList: true, subtree: true });
 </script>
 <?php site_foot();

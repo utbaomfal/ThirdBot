@@ -107,19 +107,26 @@ setInterval(beat, 45000); setInterval(() => { if (!document.hidden) loadFriends(
 // riktiga avatar (samma rigg + utrustning som i spelet).
 const CFG = <?= json_encode(['character' => $cfg['character'], 'animation' => $cfg['animation']]) ?>;
 window.paintAvatars = async () => {
-  const { avatarImage, equipOf } = await import('./js/avatarview.js?v=<?= (int)max(array_map('filemtime', glob(__DIR__ . '/js/*.js'))) ?>');
-  const els = [...document.querySelectorAll('.fc .av[data-uid], .ur .av[data-uid]')].filter(a => !a.style.backgroundImage);
-  if (!els.length) return;
-  const eq = await equipOf([...new Set(els.map(a => +a.dataset.uid))]);
-  for (const a of els) {
-    const uid = +a.dataset.uid;
-    const d = a.querySelector('.dot'); const dot = d ? d.className.split(/\s+/).filter(c => c !== 'dot').join(' ') : null;
-    avatarImage(uid, CFG, eq[uid] || []).then(src => {
-      a.style.backgroundImage = `url(${src})`; a.style.backgroundSize = 'cover'; a.style.backgroundPosition = 'center 20%';
-      a.innerHTML = dot !== null ? `<span class="dot ${dot}"></span>` : '';
-    }).catch(() => { });
-  }
+  try {
+    const { avatarImage, equipOf } = await import('./js/avatarview.js?v=<?= (int)max(array_map('filemtime', glob(__DIR__ . '/js/*.js'))) ?>');
+    const sel = '.fc .av[data-uid], .ur .av[data-uid]';
+    if (![...document.querySelectorAll(sel)].some(a => a.isConnected && !a.style.backgroundImage)) return;
+    // Haemat utrustning foerst, SEN ny query: listan kan ha renderats om medan vi vaentade
+    const eq = await equipOf([...new Set([...document.querySelectorAll(sel)].map(a => +a.dataset.uid))]);
+    for (const a of document.querySelectorAll(sel)) {
+      if (!a.isConnected || a.style.backgroundImage) continue;
+      const uid = +a.dataset.uid;
+      const d = a.querySelector('.dot'); const dot = d ? d.className.split(/\s+/).filter(c => c !== 'dot').join(' ') : null;
+      avatarImage(uid, CFG, eq[uid] || [], 'HeadShot').then(src => {
+        if (!a.isConnected) return;
+        a.style.backgroundImage = `url(${src})`; a.style.backgroundSize = 'cover'; a.style.backgroundPosition = 'center';
+        a.innerHTML = dot !== null ? `<span class="dot ${dot}"></span>` : '';
+      }).catch(e => console.warn('[vortex] avatar-portraett misslyckades:', e));
+    }
+  } catch (e) { console.warn('[vortex] avatar-portraett misslyckades:', e); }
 };
 window.paintAvatars();
+// Rita om automatiskt naer listan renderats om (30 s-uppdateringen, sokresultat osv.)
+new MutationObserver(() => window.paintAvatars()).observe(document.body, { childList: true, subtree: true });
 </script>
 <?php site_foot();
