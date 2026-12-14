@@ -244,7 +244,7 @@ function highlight(src) {
 
 // ===================== editorn sjalv =====================
 function createScriptEditor(opts) {
-  const getMap = opts.map, doCommit = opts.commit, pathOf = opts.pathOf, runMode = opts.runMode;
+  const getMap = opts.map, doCommit = opts.commit, pathOf = opts.pathOf, runMode = opts.runMode, collabSave = opts.collabSave;
   const FONT_KEY = 'rbx_se_font';
   let fontSize = 13;
   try { const v = parseInt(localStorage.getItem(FONT_KEY)); if (v >= 10 && v <= 28) fontSize = v; } catch (e) { }
@@ -273,6 +273,10 @@ function createScriptEditor(opts) {
 #se .gutter .err{color:#ff7b72;font-weight:bold}
 #se .docs{flex:1;position:relative;min-width:0}
 #se .doc{position:absolute;inset:0;display:none}
+#se .peers{position:absolute;inset:0;pointer-events:none;z-index:6;overflow:hidden}
+#se .peers .rcur{position:absolute;width:2px;border-radius:1px}
+#se .peers .rcur b{position:absolute;bottom:100%;left:-1px;font:700 9px Montserrat,Arial,sans-serif;color:#fff;padding:1px 4px;border-radius:3px;white-space:nowrap}
+#se .peers .rsel{position:absolute;opacity:.28;border-radius:2px}
 #se .doc.on{display:block}
 #se pre.hl,#se textarea{position:absolute;inset:0;margin:0;padding:8px 8px 8px 8px;font-family:Consolas,'Courier New',monospace;font-size:13px;line-height:19px;tab-size:2;white-space:pre;overflow:auto}
 #se pre.hl{color:#d4d4d4;pointer-events:none;overflow:hidden}
@@ -303,12 +307,12 @@ function createScriptEditor(opts) {
   document.body.appendChild(barEl);
   const se = document.createElement('div'); se.id = 'se';
   se.innerHTML = '<div class="findbar"><input class="fq" placeholder="Sök (Enter = nästa)" spellcheck="false"><input class="rq" placeholder="Ersätt med" spellcheck="false"><span class="cnt"></span><button data-a="prev">Prev</button><button data-a="next">Next</button><button data-a="rep">Replace</button><button data-a="replall">All</button><button class="g" data-a="findx">✕</button></div>'
-    + '<div class="main"><div class="gutter"></div><div class="docs"><div class="meas">0000000000</div><div class="errline"></div><div class="ac"></div></div></div>'
+    + '<div class="main"><div class="gutter"></div><div class="docs"><div class="meas">0000000000</div><div class="errline"></div><div class="ac"></div><div class="peers"></div></div></div>'
     + '<div class="helpbar"></div><div class="status"><span class="pos"></span><span class="sel"></span><span class="emsg"></span><span class="zoom"></span><span style="opacity:.55">Luau · Ctrl+Space = förslag · Ctrl+S = spara</span></div>';
   document.body.appendChild(se);
   const tabsEl = barEl.querySelector('.tabs'), crumbEl = barEl.querySelector('.crumbline'), gutterEl = se.querySelector('.gutter'),
     docsEl = se.querySelector('.docs'), measEl = se.querySelector('.meas'), errlineEl = se.querySelector('.errline'),
-    acEl = se.querySelector('.ac'), helpEl = se.querySelector('.helpbar'), findEl = se.querySelector('.findbar'),
+    acEl = se.querySelector('.ac'), peersEl = se.querySelector('.peers'), helpEl = se.querySelector('.helpbar'), findEl = se.querySelector('.findbar'),
     fqEl = se.querySelector('.fq'), rqEl = se.querySelector('.rq'), cntEl = se.querySelector('.cnt'),
     posEl = se.querySelector('.pos'), selEl = se.querySelector('.sel'), emsgEl = se.querySelector('.emsg'), zoomEl = se.querySelector('.zoom');
 
@@ -384,6 +388,7 @@ function createScriptEditor(opts) {
   function saveDoc(d) {
     d.node.p.Source = d.ta.value.slice(0, 40000);
     d.saved = d.ta.value;
+    if (collabSave) { try { collabSave(d.node, d.saved); } catch (e) { } }
     try { doCommit(); } catch (e) { }
     renderTabs();
   }
@@ -409,7 +414,7 @@ function createScriptEditor(opts) {
     const d = cur();
     emsgEl.textContent = d.errMsg ? '\u2716 ' + d.errMsg : (d.errLine === 0 && d.errMsg === '' ? '' : '');
     emsgEl.className = 'emsg' + (d.errMsg ? ' bad' : '');
-    placeErrline(d); render(d); statusUpdate(d); renderTabs(); closeAC();
+    placeErrline(d); render(d); statusUpdate(d); renderTabs(); closeAC(); renderPeers();
     d.ta.focus();
   }
 
@@ -424,7 +429,8 @@ function createScriptEditor(opts) {
       ta.value = d.saved;
       docs.push(d); i = docs.length - 1;
       ta.addEventListener('input', () => { render(d); dirtyCheck(d); onInput(d); });
-      ta.addEventListener('scroll', () => { d.pre.scrollTop = ta.scrollTop; d.pre.scrollLeft = ta.scrollLeft; gutterEl.scrollTop = ta.scrollTop; placeErrline(d); closeAC(); });
+      ta.addEventListener('scroll', () => { d.pre.scrollTop = ta.scrollTop; d.pre.scrollLeft = ta.scrollLeft; gutterEl.scrollTop = ta.scrollTop; placeErrline(d); closeAC(); renderPeers(); });
+      ta.addEventListener('input', () => renderPeers());
       ta.addEventListener('keyup', () => { statusUpdate(d); updateSignature(d); });
       ta.addEventListener('click', () => { statusUpdate(d); maybeShowAC(d); });
       ta.addEventListener('keydown', onKey);
@@ -790,11 +796,55 @@ function createScriptEditor(opts) {
   fqEl.addEventListener('keydown', e => { e.stopPropagation(); const d = cur(); if (!d) return; if (e.key === 'Enter') { e.preventDefault(); findNext(d, e.shiftKey); } if (e.key === 'Escape') { findEl.classList.remove('on'); d.ta.focus(); } });
   rqEl.addEventListener('keydown', e => { e.stopPropagation(); const d = cur(); if (!d) return; if (e.key === 'Enter') { e.preventDefault(); replaceOne(d); } if (e.key === 'Escape') { findEl.classList.remove('on'); d.ta.focus(); } });
 
+  // ---- Team Create: andras cursorer/urval i det oppna scriptet ----
+  let peers = [];
+  const lineCol = (v, off) => { const before = v.slice(0, off), lines = before.split('\n'); return [lines.length - 1, lines[lines.length - 1].length]; };
+  function renderPeers() {
+    const d = cur();
+    if (!d || active < 0 || se.style.display === 'none') { peersEl.innerHTML = ''; return; }
+    const ta = d.ta, v = ta.value;
+    let h = '';
+    for (const p of peers) {
+      const c = p.cur;
+      if (!c || c.id !== d.node.id) continue;
+      const col = p.c || '#e05656';
+      const off = Math.max(0, Math.min(v.length, c.a !== undefined && c.a >= 0 ? c.a : 0));
+      const end = Math.max(0, Math.min(v.length, c.b !== undefined && c.b >= 0 ? c.b : off));
+      const [sl, sc] = lineCol(v, off), [el2, ec] = lineCol(v, end);
+      if (off !== end) {                       // urval: faerga rader (Roblox-lik: markera texten personen arbetar med)
+        const s0 = lineCol(v, Math.min(off, end)), s1 = lineCol(v, Math.max(off, end));
+        for (let ln = s0[0]; ln <= s1[0]; ln++) {
+          const from = ln === s0[0] ? s0[1] : 0;
+          const to = ln === s1[0] ? s1[1] : (v.split('\n')[ln] || '').length;
+          h += `<div class="rsel" style="left:${8 + from * charW - ta.scrollLeft}px;top:${8 + ln * LH - ta.scrollTop}px;width:${Math.max(2, (to - from) * charW)}px;height:${LH}px;background:${col}"></div>`;
+        }
+      }
+      h += `<div class="rcur" style="left:${8 + ec * charW - ta.scrollLeft}px;top:${8 + el2 * LH - ta.scrollTop}px;height:${LH}px;background:${col}"><b style="background:${col}">${escHtml(p.n)}</b></div>`;
+    }
+    peersEl.innerHTML = h;
+  }
+  function setPeers(list) { peers = list || []; renderPeers(); }
+  function cursorState() {
+    const d = cur();
+    if (!d || active < 0 || se.style.display === 'none' || worldOn) return null;
+    const a = d.ta.selectionStart, b = d.ta.selectionEnd;
+    const [l, c0] = lineCol(d.ta.value, a), [, c1] = lineCol(d.ta.value, Math.min(a, b));
+    return { id: d.node.id, l, c0, c1, a, b };
+  }
+  function refreshSource(node, src) {        // naagon annan sparade: uppdatera bara om jag inte aer mitt inne i egna andringar
+    const d = docs.find(x => x.node === node);
+    if (!d) return 'closed';
+    if (d.ta.value !== d.saved) return 'dirty';
+    d.ta.value = src; d.saved = src; d.node.p.Source = src;
+    if (cur() === d) { render(d); checkDoc(d); }
+    return 'ok';
+  }
+
   // ---- publikt API ----
   function open(node) { openDoc(node); }
   function closeAll() { while (docs.length) { const d = docs.pop(); d.doc.remove(); } se.style.display = 'none'; active = -1; }
   applyFont();
-  return { open, closeAll, isOpen, bar: barEl, get docs() { return docs; }, get active() { return active; }, saveDoc };
+  return { open, closeAll, isOpen, bar: barEl, get docs() { return docs; }, get active() { return active; }, saveDoc, setPeers, cursorState, refreshSource, openIds: () => docs.map(d => d.node.id) };
 }
 
 export { createScriptEditor, highlight, localVars, membersOf, resolveBase, ENUMS, MEMBERS, GLOBAL_DOC, DATA_TYPES, SERVICES, KW };

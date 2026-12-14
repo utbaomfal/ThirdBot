@@ -144,6 +144,165 @@ function sanitize_map($m) {
 }
 function count_nodes($list) { $c = 0; foreach ($list as $n) $c += 1 + count_nodes($n['c'] ?? []); return $c; }
 
+
+// ===================== Team Create (collaboration) =====================
+// Allting lagras i games/collab/<id>.json: medlemmar+roller, eventloggar med seq (realtidssync via polling)
+// och presence (vem aer online, vad goer hen). SjAlva kartan aer auktoritativ i games/<id>.json: varje op
+// appliceras pa filen under flock sa alla klienter kanoniserar samma laege (inga skriv-oeverskrivningar).
+const COLLAB_ROLES = ['owner', 'admin', 'developer', 'tester', 'viewer'];
+const COLLAB_EDIT = ['owner', 'admin', 'developer'];
+const COLLAB_MAX_MEMBERS = 5;      // utover aegaren
+const COLLAB_PRESENCE_TTL = 12;    // sekunder innan man raknas som offline
+const COLLAB_LOG_MAX = 400;
+const COLLAB_PALETTE = ['#e05656', '#e0a83c', '#42c76b', '#3ca4e0', '#9a5ce0', '#e05ca4'];
+function collab_path($id) { return GAMES_DIR . '/collab/' . $id . '.json'; }
+function collab_read($id) {
+    $f = collab_path($id);
+    if (!is_file($f)) return null;
+    $fh = fopen($f, 'r'); if (!$fh) return null;
+    flock($fh, LOCK_SH); $txt = stream_get_contents($fh); flock($fh, LOCK_UN); fclose($fh);
+    $d = json_decode((string)$txt, true);
+    return is_array($d) ? $d : null;
+}
+function collab_write($id, $d) {
+    if (!is_dir(GAMES_DIR . '/collab')) @mkdir(GAMES_DIR . '/collab', 0755, true);
+    return write_atomic(collab_path($id), json_encode($d, JSON_UNESCAPED_UNICODE));
+}
+function collab_init($id, $ownerUid) {
+    $d = collab_read($id);
+    if ($d) return $d;
+    $u = acc_load($ownerUid);
+    $d = ['seq' => 0, 'log' => [], 'members' => [(string)(int)$ownerUid => ['r' => 'owner', 'n' => $u ? (string)$u['username'] : 'Owner', 'o' => 0]], 'ver' => [], 'pres' => new stdClass()];
+    collab_write($id, $d);
+    return $d;
+}
+function collab_role_of($d, $uid) { $m = $d['members'][(string)(int)$uid] ?? null; return $m ? (string)$m['r'] : ''; }
+function collab_can_edit($d, $uid) { return in_array(collab_role_of($d, $uid), COLLAB_EDIT, true); }
+function collab_color($d, $uid) { $m = $d['members'][(string)(int)$uid] ?? null; return COLLAB_PALETTE[(int)($m['o'] ?? 0) % count(COLLAB_PALETTE)]; }
+// hittar nodens sokvaeg t.ex. ['workspace', 0, 'c', 3] (for referensmutation)
+function collab_find_path($list, $id, $trail = []) {
+    foreach ($list as $i => $n) {
+        if ((int)($n['id'] ?? 0) === (int)$id) return array_merge($trail, [$i]);
+        $p = ($n['c'] ?? null);
+        if (is_array($p) && $p) { $r = collab_find_path($p, $id, array_merge($trail, [$i, 'c'])); if ($r) return $r; }
+    }
+    return null;
+}
+function collab_at(&$map, $path) {
+    $cur = &$map;
+    foreach ($path as $k) { if (!is_array($cur)) return null; $cur = &$cur[$k]; }
+    return $cur;
+}
+function collab_find_full(&$map, $id) {            // sokvaeg fran roten (inkl root-nyckel), t.ex. ['workspace', 0, 'c', 3]
+    foreach (['workspace', 'startergui', 'serverscriptservice', 'replicatedstorage', 'serverstorage'] as $rk) {
+        $p = collab_find_path($map[$rk], $id);
+        if ($p) return array_merge([$rk], $p);
+    }
+    return null;
+}
+function collab_collect_ids($list, &$used) { foreach ($list as $n) { $used[(int)($n['id'] ?? 0)] = true; if (!empty($n['c'])) collab_collect_ids($n['c'], $used); } }
+function collab_clean_node($n, &$st, $depth) {           // samma regler som clean_tree men for en enskild op-nod
+    if (!is_array($n) || $depth > 14 || $st['n'] >= 3000) return null;
+    $S = schema(); $cls = $n['cls'] ?? '';
+    if (!is_string($cls) || !isset($S['classes'][$cls])) return null;
+    $st['n']++;
+    $src = isset($n['p']) && is_array($n['p']) ? $n['p'] : [];
+    $p = [];
+    foreach (class_props($cls) as $k => $def) $p[$k] = clean_prop($def, $src[$k] ?? null);
+    $out = ['id' => (int)num($n['id'] ?? 0, 0, 1e9, 0), 'cls' => $cls, 'name' => text($n['name'] ?? '', 40, $cls) ?: $cls, 'p' => $p ?: new stdClass(), 'c' => []];
+    foreach (($n['c'] ?? []) as $ch) { $cn = collab_clean_node($ch, $st, $depth + 1); if ($cn) $out['c'][] = $cn; }
+    return $out;
+}
+// applicerar en op pa auktoritativa kartan; returnerar [ok, extraPayload] eller [false, felmeddelande]
+function collab_apply_op(&$map, $op, &$st) {
+    $kind = $op['kind'] ?? '';
+    if ($kind === 'full') {
+        $m = sanitize_map($op['map'] ?? null);
+        if (!count($m['workspace'])) return [false, 'empty map'];
+        foreach (['v', 'name', 'desc', 'author', 'sky', 'settings', 'baseplate', 'workspace', 'startergui', 'serverscriptservice', 'replicatedstorage', 'serverstorage', 'collisionGroups', 'collisionRules'] as $k) $map[$k] = $m[$k];
+        $st['used'] = [];
+        foreach (['workspace', 'startergui', 'serverscriptservice', 'replicatedstorage', 'serverstorage'] as $rk) collab_collect_ids($map[$rk], $st['used']);
+        return [true, null];
+    }
+    $id = (int)($op['id'] ?? 0);
+    if ($kind === 'create') {
+        $node = collab_clean_node($op['node'] ?? null, $st, 0);
+        if (!$node) return [false, 'invalid node'];
+        $st['lastNode'] = $node;
+        $used = $st['used']; collab_collect_ids([$node], $used);
+        $nid = 1; $fix = function (&$n) use (&$fix, &$used, &$nid) { if (!$n['id'] || isset($used[$n['id']])) { while (isset($used[$nid])) $nid++; $n['id'] = $nid; } $used[$n['id']] = true; foreach ($n['c'] as &$ch) $fix($ch); };
+        $fix($node);
+        $st['used'] = $used;
+        $parent = $op['parent'] ?? 'workspace';
+        if (is_string($parent)) {
+            if (!in_array($parent, ['workspace', 'startergui', 'serverscriptservice', 'replicatedstorage', 'serverstorage'], true)) return [false, 'bad parent'];
+            $map[$parent][] = $node;
+        } else {
+            $pp = collab_find_full($map, (int)$parent);
+            if (!$pp) return [false, 'parent not found'];
+            $t = &collab_at($map, $pp);
+            if (!is_array($t)) return [false, 'parent not found'];
+            $t['c'][] = $node;
+        }
+        return [true, null];
+    }
+    $path = collab_find_full($map, $id);
+    if (!$path) return [false, 'node not found'];
+    if ($kind === 'delete') {
+        $idx = (int)end($path); $parentPath = array_slice($path, 0, -1);
+        $t = &collab_at($map, $parentPath);
+        if (!is_array($t)) return [false, 'parent list not found'];
+        array_splice($t, $idx, 1);
+        return [true, null];
+    }
+    $node = &collab_at($map, $path);
+    if (!is_array($node)) return [false, 'node not found'];
+    if ($kind === 'set') {
+        $k = (string)($op['key'] ?? '');
+        $def = class_props($node['cls'])[$k] ?? null;
+        if (!$def) return [false, 'unknown property'];
+        $node['p'][$k] = clean_prop($def, $op['value'] ?? null);
+        return [true, null];
+    }
+    if ($kind === 'rename') { $node['name'] = text($op['name'] ?? '', 40) ?: $node['cls']; return [true, null]; }
+    if ($kind === 'source') {
+        $def = class_props($node['cls'])['Source'] ?? null;
+        if (!$def) return [false, 'not a script'];
+        $src = (string)($op['source'] ?? '');
+        $src = preg_replace(['/\\r\\n?/', '/[\\x00-\\x08\\x0b-\\x1f\\x7f]/'], ["\n", ''], $src);
+        $node['p']['Source'] = mb_substr($src ?? '', 0, 40000);
+        $ver = (int)($st['ver'][$id] ?? 0) + 1; $st['ver'][$id] = $ver;
+        return [true, ['v' => $ver]];
+    }
+    if ($kind === 'reparent') {
+        $idx = (int)end($path);
+        $pp = (int)($op['parent'] ?? 0) ? collab_find_full($map, (int)($op['parent'] ?? 0)) : null;
+        if ((int)($op['parent'] ?? 0) && !$pp) return [false, 'parent not found'];
+        // skydd: inte flytta en nod in i sig selv eller sina barn
+        if ($pp) { $np = implode(',', $pp); $np2 = implode(',', $path); if (strpos($np . ',', $np2 . ',') === 0) return [false, 'cannot parent to descendant']; }
+        $parentPath = array_slice($path, 0, -1);
+        $oldList = &collab_at($map, $parentPath);
+        if (!is_array($oldList)) return [false, 'parent list not found'];
+        $nodeCopy = $node;
+        array_splice($oldList, $idx, 1);
+        if ($pp) { $t = &collab_at($map, $pp); if (!is_array($t)) return [false, 'parent not found']; $t['c'][] = $nodeCopy; }
+        else {
+            $root = (string)($op['root'] ?? 'workspace');
+            if (!in_array($root, ['workspace', 'startergui', 'serverscriptservice', 'replicatedstorage', 'serverstorage'], true)) return [false, 'bad root'];
+            $map[$root][] = $nodeCopy;
+        }
+        return [true, null];
+    }
+    return [false, 'unknown op'];
+}
+function collab_push_event(&$d, $kind, $uid, $name, $payload = []) {
+    $d['seq'] = (int)($d['seq'] ?? 0) + 1;
+    $ev = array_merge(['seq' => $d['seq'], 't' => time(), 'uid' => (int)$uid, 'n' => (string)$name, 'kind' => $kind], $payload);
+    $d['log'][] = $ev;
+    if (count($d['log']) > COLLAB_LOG_MAX) $d['log'] = array_slice($d['log'], -COLLAB_LOG_MAX);
+    return $ev;
+}
+
 function read_game($id) {
     $f = game_path($id);
     if (!is_file($f)) return null;
@@ -204,8 +363,11 @@ if ($action === 'get') {
     $id = $_GET['id'] ?? ''; if (!valid_id($id)) fail('Ogiltigt id.');
     $g = read_game($id); if (!$g) fail('Spelet finns inte.', 404);
     $own = gm_is_owner($g, $meId);
-    if (empty($g['map']['settings']['public']) && !$own) fail('This game is private.', 403);
-    out(['id' => $id, 'map' => $g['map'], 'isOwner' => $own, 'legacy' => empty($g['ownerId']), 'updated' => (int)($g['updated'] ?? 0)]);
+    $cd = $meId ? collab_init($id, (int)($g['ownerId'] ?? 0)) : null;
+    $role = $cd ? collab_role_of($cd, $meId) : '';
+    if (empty($g['map']['settings']['public']) && !$own && !$role) fail('This game is private.', 403);
+    out(['id' => $id, 'map' => $g['map'], 'isOwner' => $own, 'legacy' => empty($g['ownerId']), 'updated' => (int)($g['updated'] ?? 0),
+        'role' => $own ? 'owner' : $role, 'collab' => $cd ? ['seq' => (int)$cd['seq'], 'members' => $cd['members']] : null]);
 }
 if ($action === 'thumb') {
     $id = $_GET['id'] ?? '';
@@ -222,6 +384,69 @@ if ($action === 'avatar_items') {              // offentlig katalog (litet JSON,
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('Okänd åtgärd.', 404);
 if (!acc_same_origin()) fail('Request blocked.', 403);
+
+if ($action === 'collab_info') {                 // meta for dialogen (GET)
+    $id = $_GET['id'] ?? ''; if (!valid_id($id)) fail('Ogiltigt id.');
+    $g = read_game($id); if (!$g) fail('Spelet finns inte.', 404);
+    $d = collab_init($id, (int)($g['ownerId'] ?? 0));
+    $role = gm_is_owner($g, $meId) ? 'owner' : collab_role_of($d, $meId);
+    $presOut = []; $now = time();
+    foreach (($d['pres'] ?? []) as $u => $pp) if ($now - (int)($pp['t'] ?? 0) <= COLLAB_PRESENCE_TTL) $presOut[$u] = $pp;
+    out(['role' => $role, 'members' => $d['members'], 'presence' => $presOut, 'seq' => (int)$d['seq']]);
+}
+if ($action === 'collab_invite') {               // bjuda in (max 5 utokar aegaren) - Owner/Admin
+    if (!$me) fail('Please log in first.', 401);
+    $in = read_body(); $id = (string)($in['id'] ?? '');
+    if (!valid_id($id)) fail('Ogiltigt id.');
+    if (!acc_rate('collabinv:' . $meId, 20, 60)) fail('Slow down a little.', 429);
+    $g = read_game($id); if (!$g) fail('Spelet finns inte.', 404);
+    $d = collab_init($id, (int)($g['ownerId'] ?? 0));
+    $role = gm_is_owner($g, $meId) ? 'owner' : collab_role_of($d, $meId);
+    if (!in_array($role, ['owner', 'admin'], true)) fail('Only the Owner or an Admin can invite collaborators.', 403);
+    $u = acc_find_by_name((string)($in['username'] ?? ''));
+    if (!$u) fail('No user with that username.', 404);
+    if (isset($d['members'][(string)$u['id']])) fail('That user is already a collaborator.', 409);
+    $others = array_filter($d['members'], fn($m, $uid) => (int)$uid !== (int)($g['ownerId'] ?? 0), ARRAY_FILTER_USE_BOTH);
+    if (count($others) >= COLLAB_MAX_MEMBERS) fail('Team Create is full (max ' . COLLAB_MAX_MEMBERS . ' collaborators).', 409);
+    $maxO = 0; foreach ($d['members'] as $m) $maxO = max($maxO, (int)($m['o'] ?? 0));
+    $d['members'][(string)$u['id']] = ['r' => in_array((string)($in['role'] ?? ''), COLLAB_ROLES, true) && (string)($in['role'] ?? '') !== 'owner' ? (string)$in['role'] : 'developer', 'n' => (string)$u['username'], 'o' => $maxO + 1];
+    collab_push_event($d, 'join', $u['id'], (string)$u['username'], ['role' => $d['members'][(string)$u['id']]['r']]);
+    collab_write($id, $d);
+    out(['ok' => true, 'members' => $d['members']]);
+}
+if ($action === 'collab_role') {                 // andra roll - bara Owner
+    if (!$me) fail('Please log in first.', 401);
+    $in = read_body(); $id = (string)($in['id'] ?? ''); $uid = (int)($in['uid'] ?? 0);
+    if (!valid_id($id)) fail('Ogiltigt id.');
+    $g = read_game($id); if (!$g) fail('Spelet finns inte.', 404);
+    $d = collab_init($id, (int)($g['ownerId'] ?? 0));
+    if (!gm_is_owner($g, $meId)) fail('Only the Owner can change roles.', 403);
+    if (!isset($d['members'][(string)$uid])) fail('That user is not a collaborator.', 404);
+    if ($uid === (int)($g['ownerId'] ?? 0)) fail("The Owner's role cannot change.", 400);
+    $r = (string)($in['role'] ?? '');
+    if (!in_array($r, COLLAB_ROLES, true) || $r === 'owner') fail('Ogiltig roll.');
+    $d['members'][(string)$uid]['r'] = $r;
+    collab_push_event($d, 'role', $uid, (string)($d['members'][(string)$uid]['n'] ?? ''), ['role' => $r]);
+    collab_write($id, $d);
+    out(['ok' => true, 'members' => $d['members']]);
+}
+if ($action === 'collab_remove') {               // ta bort medlem - Owner eller Admin (inte aegaren)
+    if (!$me) fail('Please log in first.', 401);
+    $in = read_body(); $id = (string)($in['id'] ?? ''); $uid = (int)($in['uid'] ?? 0);
+    if (!valid_id($id)) fail('Ogiltigt id.');
+    $g = read_game($id); if (!$g) fail('Spelet finns inte.', 404);
+    $d = collab_init($id, (int)($g['ownerId'] ?? 0));
+    $role = gm_is_owner($g, $meId) ? 'owner' : collab_role_of($d, $meId);
+    if (!in_array($role, ['owner', 'admin'], true)) fail('Only the Owner or an Admin can remove collaborators.', 403);
+    if ($uid === (int)($g['ownerId'] ?? 0)) fail('The Owner cannot be removed.', 400);
+    if (!isset($d['members'][(string)$uid])) fail('That user is not a collaborator.', 404);
+    if ($role === 'admin' && ($d['members'][(string)$uid]['r'] ?? '') === 'admin') fail('An Admin cannot remove another Admin.', 403);
+    $nm = (string)($d['members'][(string)$uid]['n'] ?? '');
+    unset($d['members'][(string)$uid]); unset($d['pres'][(string)$uid]);
+    collab_push_event($d, 'leave', $uid, $nm, []);
+    collab_write($id, $d);
+    out(['ok' => true, 'members' => $d['members']]);
+}
 
 if ($action === 'visit') {                      // räknas högst en gång per timme och besökare
     $id = $_GET['id'] ?? ''; $e = gm_index()[$id] ?? null; if (!$e || !gm_can_view($e, $meId)) out(['ok' => false]);
@@ -263,8 +488,8 @@ if ($action === 'publish') {
         if (!valid_id($id)) fail('Ogiltigt id.');
         $old = read_game($id);
         if (!$old) fail('Spelet finns inte längre.', 404);
-        if (!gm_is_owner($old, $meId) && !((int)($old['ownerId'] ?? 0) === 0 && $meId === 1000000001))
-            fail('You do not own this game – only the owner can edit it.', 403);
+        $cd = collab_read($id); if (!collab_can_edit($cd ?: collab_init($id, (int)($old['ownerId'] ?? 0)), $meId) && !gm_is_owner($old, $meId) && !((int)($old['ownerId'] ?? 0) === 0 && $meId === 1000000001))
+            fail('You do not have permission to edit this game (ask the Owner for a Team Create role).', 403);
         $created = $old['created'] ?? $now;
         $ownerId = (int)($old['ownerId'] ?? 0) ?: $meId;    // originalets ägare behålls
     } else {                                                // nytt spel
@@ -344,4 +569,77 @@ if ($action === 'avatar_equip') {               // vem som helst som är inlogga
     out(['ok' => true, 'equipped' => $ids]);
 }
 
+// ===================== Team Create: actions =====================
+if ($action === 'collab_sync') {                 // hjartat: en runda = skicka ops + presence, fa events + medlemmar + presence
+    if (!$me) fail('Please log in first.', 401);
+    $in = read_body(); $id = (string)($in['id'] ?? '');
+    if (!valid_id($id)) fail('Ogiltigt id.');
+    if (!acc_rate('collab:' . $id . ':' . $meId, 300, 60)) fail('Slow down a little.', 429);
+    $g = read_game($id); if (!$g) fail('Spelet finns inte.', 404);
+    $d = collab_init($id, (int)($g['ownerId'] ?? 0));
+    $role = gm_is_owner($g, $meId) ? 'owner' : collab_role_of($d, $meId);
+    if (!$role) fail('You are not a collaborator on this game.', 403);
+    $st = ['n' => 0, 'used' => [], 'ver' => is_array($d['ver'] ?? null) ? $d['ver'] : []];
+    $changed = false;
+    $opsIn = is_array($in['ops'] ?? null) ? array_slice($in['ops'], 0, 200) : [];
+    if ($opsIn && in_array($role, COLLAB_EDIT, true)) {
+        $g2 = read_game($id);                                    // ladda auktoritativa kartan under arbetet
+        $map = $g2['map'];
+        foreach ($opsIn as $op) {
+            if (!is_array($op)) continue;
+            $st['n'] = 0;
+            [$ok, $extra] = collab_apply_op($map, $op, $st);
+            if ($ok) {
+                $changed = true;
+                $payload = $extra && is_array($extra) ? $extra : [];
+                $kind2 = (string)$op['kind'];
+                if ($kind2 === 'create') {
+                    $j = json_encode($st['lastNode'] ?? null);
+                    if ($j === false || strlen($j) > 60000) $payload = ['refetch' => true];   // for stor nod: hamta via get
+                    else $payload['node'] = $st['lastNode'];
+                    $payload['parent'] = $op['parent'] ?? 'workspace';
+                }
+                if ($kind2 === 'full') $payload = ['refetch' => true];
+                if ($kind2 === 'rename') $payload['name'] = (string)($op['name'] ?? '');
+                if ($kind2 === 'reparent') { $payload['parent'] = (int)($op['parent'] ?? 0); $payload['root'] = (string)($op['root'] ?? ''); }
+                if ($kind2 === 'source') { $srcLen = strlen((string)($op['source'] ?? '')); if ($srcLen <= 8000) $payload['source'] = (string)$op['source']; else $payload['refetch'] = true; }
+                collab_push_event($d, $kind2, $meId, $me['username'], $payload + ['id' => (int)($op['id'] ?? 0), 'key' => (string)($op['key'] ?? ''), 'value' => $kind2 === 'set' ? ($op['value'] ?? null) : null]);
+            } else {
+                collab_push_event($d, 'operror', $meId, $me['username'], ['id' => (int)($op['id'] ?? 0), 'kind' => (string)($op['kind'] ?? ''), 'error' => (string)$extra]);
+            }
+        }
+        if ($changed) {
+            $g2['map'] = $map; $g2['updated'] = time();
+            write_atomic(game_path($id), json_encode($g2, JSON_UNESCAPED_UNICODE));
+            gm_index_mutate(function (&$games) use ($id, $g2) { if (isset($games[$id])) $games[$id]['updated'] = (int)$g2['updated']; });
+            $d['ver'] = $st['ver'];
+        }
+    } elseif ($opsIn) {
+        collab_push_event($d, 'denied', $meId, $me['username'], ['role' => $role]);
+    }
+    // presence: vem aer online och vad goer hen
+    $pres = is_array($in['pres'] ?? null) ? $in['pres'] : [];
+    $p = [
+        't' => time(), 'n' => (string)$me['username'], 'r' => $role, 'c' => collab_color($d, $meId),
+        's' => text($pres['s'] ?? '', 32), 'sel' => [], 'cur' => null, 'pos' => null, 'open' => [],
+    ];
+    if (is_array($pres['sel'] ?? null)) { foreach (array_slice($pres['sel'], 0, 60) as $x) if (is_numeric($x)) $p['sel'][] = (int)$x; }
+    if (is_array($pres['cur'] ?? null)) {
+        $c = $pres['cur'];
+        if (is_numeric($c['id'] ?? null)) $p['cur'] = ['id' => (int)$c['id'], 'l' => (int)num($c['l'] ?? 0, 0, 1e6, 0), 'c0' => (int)num($c['c0'] ?? 0, 0, 1e6, 0), 'c1' => (int)num($c['c1'] ?? 0, 0, 1e6, 0), 'a' => (int)num($c['a'] ?? -1, -1, 1e9, -1), 'b' => (int)num($c['b'] ?? -1, -1, 1e9, -1)];
+    }
+    if (is_array($pres['pos'] ?? null) && count($pres['pos']) === 3) $p['pos'] = array_map(fn($x) => (float)num($x, -5000, 5000, 0), array_values($pres['pos']));
+    if (is_array($pres['open'] ?? null)) { foreach (array_slice($pres['open'], 0, 12) as $x) if (is_numeric($x)) $p['open'][] = (int)$x; }
+    if (!is_array($d['pres'])) $d['pres'] = [];
+    $d['pres'][(string)$meId] = $p;
+    foreach ($d['pres'] as $u => $pp) if ((int)$u !== (int)$meId && (time() - (int)($pp['t'] ?? 0)) > COLLAB_PRESENCE_TTL * 5) unset($d['pres'][$u]);
+    collab_write($id, $d);
+    // events sedan "since"
+    $since = (int)($in['since'] ?? 0);
+    $events = array_values(array_filter($d['log'], fn($e) => (int)($e['seq'] ?? 0) > $since));
+    $presOut = [];
+    $now = time();
+    foreach (($d['pres'] ?? []) as $u => $pp) if ($now - (int)($pp['t'] ?? 0) <= COLLAB_PRESENCE_TTL) $presOut[$u] = $pp;
+    out(['seq' => (int)$d['seq'], 'role' => $role, 'events' => $events, 'members' => $d['members'], 'presence' => $presOut]);
+}
 fail('Okänd åtgärd.', 404);

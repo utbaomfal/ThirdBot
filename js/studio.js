@@ -12,6 +12,8 @@ const RF = await import('./rbxfile.js' + Q);
 
 // ---------- Skript-editor (Roblox Studio-lik: tabs, syntaxfärger, autocomplete, felmarkering) ----------
 const SE = await import('./scripteditor.js' + Q);
+const CO = await import('./collab.js' + Q);
+const { createCollab, ROLE_LABEL, ROLE_INFO, CAN_EDIT, ROLES, PALETTE } = CO;
 
 
 const $ = s => document.querySelector(s);
@@ -30,7 +32,8 @@ const NO_SERVER = "You can't access server-side from the client. In test mode yo
 const isScriptCls = c => c === 'LocalScript' || c === 'Script' || c === 'ModuleScript';
 // pathOf: nod -> sökväg som t.ex. ['Workspace', 'Script'] (används av editorns breadcrumb/tabs)
 const pathOf = n => { const out = []; const go = (list, trail) => { for (const x of list) { if (x === n) { out.push(...trail, x.name); return true; } if (x.c && go(x.c, [...trail, x.name])) return true; } return false; }; for (const [k, label] of Object.entries(ROOTS)) { if (go(map[k] || [], [label])) break; } return out; };
-const scriptEditor = SE.createScriptEditor({ map: () => map, commit: () => commit(true), pathOf, runMode: () => !!run, barHost: () => $('#vp') });
+const scriptEditor = SE.createScriptEditor({ map: () => map, commit: () => commit(true), pathOf, runMode: () => !!run, barHost: () => $('#vp'),
+  collabSave: (node, src) => { if (!run) coSend({ kind: 'source', id: node.id, source: String(src || '') }); } });
 function openEditor(n) {
   if (run && n.cls === 'Script') { modal(`<h2>Server-side script</h2><div style="line-height:1.6">${esc(NO_SERVER)}<br><br><b>${esc(n.name)}</b> is a server <code>Script</code> – its source stays on the server. Stop the test to edit it.</div><div class="acts"><button class="b p" data-a="x">OK</button></div>`).el.addEventListener('click', e => { if (e.target.dataset.a === 'x') e.currentTarget.remove(); }); return; }
   scriptEditor.open(n);
@@ -52,6 +55,8 @@ const snapScale = () => Math.max(0, parseFloat($('#snap-scale').value) || 0);
 const snapTo = (v, s) => s > 0 ? Math.round(v / s) * s : v;
 let sceneDirty = false, guiDirty = false;
 let run = null;                // pågående testkörning inuti Studio: { fr, editMap, editSel, timer }
+let collab = null;             // Team Create-motor (js/collab.js): aktiv när ett publicerat spel är öppet
+const coOverlays = new Map();  // uid -> 3D-markering (sfär + pil + namn + urvalsbox) per collaborator
 
 // ---- instansträdet ----
 const listOf = spec => typeof spec === 'string' ? map[spec] : spec.c;
@@ -249,6 +254,15 @@ function restore(json) {
   map = decorateAll(JSON.parse(json)); rebuildBase();
   sel = ids.map(id => (findNode(map, id) || {}).n).filter(Boolean);
   rebuildScene(); rebuildGuiLayer(); scheduleSave(); refreshUI();
+  if (collab && collab.id && !run && collab.canEdit()) coSend({ kind: 'full', map: sanitizeMap(map) });
+}
+function coSendDrag(D) {
+  if (!collab || !collab.id) return;
+  const send = (n, key) => coSend({ kind: 'set', id: n.id, key, value: [...n.p[key]] });
+  if (D.type === 'axis' || D.type === 'plane') D.ps.forEach(p => send(p, 'Position'));
+  else if (D.type === 'scale') send(D.p, 'Size');
+  else if (D.type === 'guiMove') send(D.n, 'Position');
+  else if (D.type === 'guiResize') send(D.n, 'Size');
 }
 function undo() { if (run) return toast('Undo is not available in test mode.'); if (hIdx > 0) { hIdx--; restore(history[hIdx]); } }
 function redo() { if (run) return toast('Redo is not available in test mode.'); if (hIdx < history.length - 1) { hIdx++; restore(history[hIdx]); } }
@@ -260,6 +274,195 @@ function saveDraft() {
   if (!ok && !saveDraft.warned) { saveDraft.warned = true; toast('This map is larger than the browser allows for the draft (about 5 MB). Remove objects or scripts, or Publish it.', 7000); }
 }
 function toast(msg, ms = 2400) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), ms); }
+
+// =====================================================================
+//  Team Create – realtidssamarbete (js/collab.js + api.php?action=collab_sync)
+// =====================================================================
+let coNoteTimer = 0;
+function coNote(msg) {
+  let el = document.getElementById('collabnote');
+  if (!el) { el = document.createElement('div'); el.id = 'collabnote'; document.body.appendChild(el); }
+  el.textContent = msg; el.classList.add('on');
+  clearTimeout(coNoteTimer); coNoteTimer = setTimeout(() => el.classList.remove('on'), 4200);
+}
+function coGate(what) {
+  if (run || !collab || !collab.id || collab.canEdit()) return true;
+  coNote('Team Create: your role (' + (ROLE_LABEL[collab.role] || collab.role || 'guest') + ') may not ' + what + '.');
+  return false;
+}
+function coSend(op) { if (collab && collab.id && !run) collab.send(op); }
+const coParentSpec = spec => (typeof spec === 'string' || !spec) ? spec : spec.id;   // op.parent: rotnyckel eller nod-id
+function coApplyCreate(ev) {
+  if (!ev.node || !SCHEMA.classes[ev.node.cls]) return refetchMap();
+  const n = decorateAll({ workspace: [JSON.parse(JSON.stringify(ev.node))] }).workspace[0];
+  const spec = typeof ev.parent === 'string' ? ev.parent : (findNode(map, ev.parent) || {}).n;
+  const list = listOf(spec); if (!list) return refetchMap();
+  list.push(n); collapsed.delete(typeof spec === 'string' ? spec : String(spec.id));
+  rebuildScene(); rebuildGuiLayer(); refreshUI(); coNote(ev.n + ' added ' + n.name);
+}
+async function refetchMap() {
+  if (!gameId) return;
+  try {
+    const j = await (await fetch('api.php?action=get&id=' + gameId, { cache: 'no-store' })).json();
+    if (!j.map) return;
+    const ids = sel.map(n => n.id);
+    map = sanitizeMap(j.map); sel = ids.map(id => (findNode(map, id) || {}).n).filter(Boolean);
+    rebuildBase(); rebuildScene(); rebuildGuiLayer(); refreshUI();
+    coNote('Team Create: the map was updated by a collaborator.');
+  } catch (e) { }
+}
+function onCollabEvent(ev) {
+  if (run) { coNote('Team Create: ' + ev.n + ' is editing the game – stop the test to get the changes.'); return; }
+  const f = ev.id ? findNode(map, ev.id) : null;
+  if (ev.kind === 'set' && f) {
+    const def = classProps(f.n.cls)[ev.key];
+    if (def) { f.n.p[ev.key] = cleanProp(def, ev.value); if (isPartCls(f.n.cls)) refreshPart(f.n); sceneDirty = guiDirty = true; refreshUI(); coNote(ev.n + ' changed ' + ev.key + ' on ' + f.n.name); }
+  }
+  else if (ev.kind === 'rename' && f) { f.n.name = String(ev.name || f.n.cls).slice(0, 40); refreshUI(); }
+  else if (ev.kind === 'source' && f) { try { scriptEditor.refreshSource(f.n, ev.source); } catch (e) { } }
+  else if (ev.kind === 'create') { if (ev.refetch) refetchMap(); else coApplyCreate(ev); }
+  else if (ev.kind === 'delete' && f) { const nm = f.n.name; f.l.splice(f.l.indexOf(f.n), 1); sel = sel.filter(q => q !== f.n); rebuildScene(); rebuildGuiLayer(); refreshUI(); coNote(ev.n + ' deleted ' + nm); }
+  else if (ev.kind === 'reparent' && f) {
+    if (ev.refetch) refetchMap();
+    else {
+      const spec = ev.parent ? (findNode(map, ev.parent) || {}).n : (ev.root || 'workspace');
+      const dest = spec ? listOf(spec) : null;
+      if (dest) {
+        const old = f.l.indexOf(f.n); if (old >= 0) f.l.splice(old, 1);
+        dest.push(f.n); collapsed.delete(typeof spec === 'string' ? spec : String(spec.id));
+        rebuildScene(); rebuildGuiLayer(); refreshUI(); coNote(ev.n + ' moved ' + f.n.name);
+      }
+    }
+  }
+  else if (ev.kind === 'full') refetchMap();
+  else if (ev.kind === 'join') { coNote(ev.n + ' joined Team Create (' + (ROLE_LABEL[ev.role] || ev.role) + ').'); if (teamDlgOpen) updateTeamDlg(); }
+  else if (ev.kind === 'role') { coNote(ev.n + ' is now ' + (ROLE_LABEL[ev.role] || ev.role) + '.'); if (teamDlgOpen) updateTeamDlg(); }
+  else if (ev.kind === 'leave') { coNote(ev.n + ' left Team Create.'); if (teamDlgOpen) updateTeamDlg(); }
+  else if (ev.kind === 'operror') coNote('Team Create: a change could not be applied (' + (ev.error || '?') + ').');
+  else if (ev.kind === 'denied') coNote('Team Create: ' + ev.n + ' tried to edit without permission.');
+}
+function renderPropsIfMine(n) { if (sel.includes(n)) renderProps(); }
+function focusPoint() {
+  const ps = selParts();
+  if (ps.length) { let x = 0, y = 0, z = 0; for (const p of ps) { x += p.x; y += p.y; z += p.z; } return [r3(x / ps.length), r3(y / ps.length), r3(z / ps.length)]; }
+  const { f } = camBasis(cam); return [r3(cam.pos[0] + f[0] * 20), r3(cam.pos[1] + f[1] * 20), r3(cam.pos[2] + f[2] * 20)];
+}
+function collabStatus() {
+  let el = document.getElementById('collabbar');
+  if (!collab || !collab.id) { if (el) el.remove(); return; }
+  if (!el) { el = document.createElement('div'); el.id = 'collabbar'; el.onclick = teamDialog; document.body.appendChild(el); }
+  const n = collab.peers().length + 1;
+  el.textContent = '👥 Team Create: ' + n + ' online' + (collab.online ? '' : ' (offline – retrying)');
+  el.title = 'Open Team Create';
+}
+let coSig = '';
+function coPresenceSig() {
+  try { return collab.peers().map(p => [p.uid, p.c, (p.sel || []).join(','), (p.open || []).join(','), p.cur ? p.cur.id : 0, p.s || ''].join('|')).sort().join(';'); } catch (e) { return ''; }
+}
+function collabStart(id, role) {
+  const btn = document.getElementById('b-team'); if (btn) btn.hidden = !id || !USER;
+  if (!id || !USER) { if (collab) { collab.stop(); collab = null; } collabStatus(); return; }
+  if (collab) collab.stop();
+  collab = createCollab({ gameId: id, me: USER });
+  collab.role = role || collab.role;
+  collab.onEvent(onCollabEvent);
+  collab.onState(() => { collabStatus(); try { scriptEditor.setPeers(collab.peers()); } catch (e) { } const sig = coPresenceSig(); if (sig !== coSig) { coSig = sig; if (!run) renderExplorer(); if (teamDlgOpen) updateTeamDlg(); } });
+  collab.start();
+  collabStatus();
+}
+setInterval(() => {
+  if (!collab || !collab.id) return;
+  const act = scriptEditor.docs && scriptEditor.active >= 0 ? scriptEditor.docs[scriptEditor.active] : null;
+  collab.setPresence({
+    s: run ? 'Testing Game' : (act ? 'Editing Script' : (sel.length ? 'Selecting Part' : 'Working in Workspace')),
+    sel: sel.map(n => n.id).slice(0, 60),
+    cur: act ? scriptEditor.cursorState() : null,
+    pos: focusPoint(),
+    open: scriptEditor.openIds ? scriptEditor.openIds() : [],
+  });
+  try { scriptEditor.setPeers(collab.peers()); } catch (e) { }
+  const sig = coPresenceSig(); if (sig !== coSig) { coSig = sig; if (!run) renderExplorer(); if (teamDlgOpen) updateTeamDlg(); }
+}, 600);
+function coMakeOverlay(color, name) {
+  const grp = new THREE.Group();
+  const sphere = new THREE.Mesh(new THREE.SphereGeometry(0.45, 12, 10), new THREE.MeshBasicMaterial({ color }));
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.7, 10), new THREE.MeshBasicMaterial({ color }));
+  cone.rotation.x = Math.PI; cone.position.y = -1.15;
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 48;
+  const cx = cv.getContext('2d');
+  cx.fillStyle = color; cx.font = 'bold 30px system-ui, sans-serif'; cx.textBaseline = 'middle';
+  cx.fillText(String(name || '?'), 4, 24);
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthTest: false, transparent: true }));
+  spr.scale.set(6, 1.125, 1); spr.position.y = 1.1;
+  grp.add(sphere); grp.add(cone); grp.add(spr);
+  const box = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color, depthTest: false, transparent: true, opacity: 0.9 }));
+  box.visible = false;
+  return { grp, box };
+}
+function collab3D(dt) {
+  if (!collab || !collab.id) { for (const o of coOverlays.values()) o.grp.visible = false; return; }
+  const peers = collab.peers();
+  for (const p of peers) {
+    let o = coOverlays.get(p.uid);
+    if (!o) { o = coMakeOverlay(p.c, p.n); scene.add(o.grp); scene.add(o.box); coOverlays.set(p.uid, o); }
+    o.grp.visible = !!p.pos;
+    if (p.pos) {
+      const k = Math.min(1, (dt || 0.016) * 10);
+      o.grp.position.x += (p.pos[0] - o.grp.position.x) * k;
+      o.grp.position.y += (p.pos[1] - o.grp.position.y) * k;
+      o.grp.position.z += (p.pos[2] - o.grp.position.z) * k;
+    }
+    const f = p.sel && p.sel[0] ? findNode(map, p.sel[0]) : null, part = f && isPartCls(f.n.cls) ? f.n : null;
+    o.box.visible = !!part;
+    if (part) { o.box.scale.set(Math.max(0.1, part.sx + 0.15), Math.max(0.1, part.sy + 0.15), Math.max(0.1, part.sz + 0.15)); o.box.position.set(part.x, part.y, part.z); }
+  }
+  const uids = new Set(peers.map(p => p.uid));
+  for (const [uid, o] of coOverlays) if (!uids.has(uid)) { scene.remove(o.grp); scene.remove(o.box); coOverlays.delete(uid); }
+}
+function coMarkers(id) {
+  if (!collab || !collab.id) return '';
+  let out = '';
+  for (const p of collab.peers()) {
+    if ((p.sel || []).includes(id)) out += '<span class="com" style="background:' + p.c + '" title="' + esc(p.n) + ' has selected this"></span>';
+    if ((p.open || []).includes(id)) out += '<span class="com edit" style="background:' + p.c + '" title="' + esc(p.n) + ' is editing this script">✎</span>';
+  }
+  return out;
+}
+let teamDlg = null, teamDlgOpen = false;
+const coColor = m => PALETTE[((+m.o) || 0) % PALETTE.length];
+function teamDialog() {
+  if (!collab || !collab.id) { toast('Open a published game to use Team Create.'); return; }
+  teamDlg = modal('<h2>👥 Team Create</h2><div id="tc-body"></div><div class="acts"><button class="b" data-a="x">Close</button></div>');
+  teamDlg.el.addEventListener('click', e => { if (e.target.dataset.a === 'x') teamDlg.close(); });
+  teamDlgOpen = true; updateTeamDlg();
+}
+function updateTeamDlg() {
+  if (!teamDlgOpen || !teamDlg || !document.body.contains(teamDlg.el)) { teamDlgOpen = false; return; }
+  const body = teamDlg.el.querySelector('#tc-body');
+  const members = collab.members || {}, pres = collab.presence || {};
+  const ownerUid = +(Object.entries(members).find(([, m]) => m.r === 'owner') || [0])[0];
+  const keepInv = body.querySelector('#tc-user') ? body.querySelector('#tc-user').value : '';
+  const rows = Object.entries(members).sort((a, b) => (+a[1].o || 0) - (+b[1].o || 0)).map(([uid, m]) => {
+    const p = pres[uid], online = p && (Date.now() / 1000 - (+p.t || 0)) <= 12;
+    const st = online ? (p.s || 'Online') : 'Offline';
+    const roleSel = collab.role === 'owner' && +uid !== ownerUid
+      ? '<select class="tc-role" data-uid="' + uid + '">' + ROLES.filter(r => r !== 'owner').map(r => '<option value="' + r + '"' + (m.r === r ? ' selected' : '') + '>' + ROLE_LABEL[r] + '</option>').join('') + '</select>'
+      : '<span class="tc-role">' + (ROLE_LABEL[m.r] || m.r) + '</span>';
+    const rm = (collab.role === 'owner' || collab.role === 'admin') && +uid !== ownerUid && !(collab.role === 'admin' && m.r === 'admin')
+      ? '<button class="tc-rm" data-uid="' + uid + '" title="Remove from Team Create">✕</button>' : '';
+    return '<div class="tcr"><span class="tc-dot" style="background:' + coColor(m) + '"></span><span class="tc-nm">' + esc(m.n || ('User ' + uid)) + '</span>' + roleSel + '<span class="tc-st' + (online ? ' on' : '') + '">' + esc(st) + '</span>' + rm + '</div>';
+  }).join('');
+  const inv = (collab.role === 'owner' || collab.role === 'admin')
+    ? '<div class="tcr inv"><input id="tc-user" placeholder="Username" maxlength="40" autocomplete="off"><select id="tc-role2">' + ROLES.filter(r => r !== 'owner').map(r => '<option value="' + r + '"' + (r === 'developer' ? ' selected' : '') + '>' + ROLE_LABEL[r] + '</option>').join('') + '</select><button class="b" id="tc-invite">Invite</button></div>'
+    : '';
+  const note = '<div class="tc-note">Max 5 collaborators (' + Math.max(0, Object.keys(members).length - 1) + '/5 used). Owner has full control · Admin manages members · Developer edits everything · Tester tests · Viewer watches. ' + (ROLE_INFO[collab.role] || '') + '</div>';
+  body.innerHTML = rows + inv + note;
+  const invIn = body.querySelector('#tc-user'); if (invIn) { invIn.value = keepInv; invIn.focus(); try { invIn.setSelectionRange(keepInv.length, keepInv.length); } catch (e) { } }
+  body.querySelectorAll('.tc-role[data-uid]').forEach(sel2 => sel2.onchange = () => collab.setRole(+sel2.dataset.uid, sel2.value).then(updateTeamDlg).catch(e => coNote(e.message)));
+  body.querySelectorAll('.tc-rm').forEach(b2 => b2.onclick = () => collab.remove(+b2.dataset.uid).then(updateTeamDlg).catch(e => coNote(e.message)));
+  const invBtn = body.querySelector('#tc-invite');
+  if (invBtn) invBtn.onclick = () => { const u = body.querySelector('#tc-user').value.trim(); if (!u) return; collab.invite(u, body.querySelector('#tc-role2').value).then(() => { coNote('Invited ' + u + '.'); updateTeamDlg(); }).catch(e => coNote(e.message)); };
+}
 const hasModal = () => !!document.querySelector('.ov');
 function modal(html) {
   const o = document.createElement('div'); o.className = 'ov'; o.innerHTML = '<div class="dlg">' + html + '</div>';
@@ -295,6 +498,7 @@ function hiddenReason(n) {            // varför syns inte ett UI-objekt i spele
 }
 function insertInstance(cls, parentSpec, opts = {}) {
   if (!SCHEMA.classes[cls]) return null;
+  if (!run && !coGate('insert objects')) return null;
   if (parentSpec === '') parentSpec = DEFAULT_ROOT[cls] || 'workspace';     // ingen markering: skript/remotes hamnar i rätt tjänst
   if (run && cls === 'Script' && parentSpec === 'serverscriptservice') parentSpec = 'workspace';
   if (run && (typeof parentSpec === 'string' ? SERVER_ROOTS.has(parentSpec) : SERVER_ROOTS.has(rootOf(parentSpec)))) { toast(NO_SERVER, 5500); return null; }
@@ -314,6 +518,7 @@ function insertInstance(cls, parentSpec, opts = {}) {
   list.push(n);
   collapsed.delete(typeof parentSpec === 'string' ? parentSpec : String(parentSpec.id));
   sel = [n]; commit();
+  coSend({ kind: 'create', node: JSON.parse(JSON.stringify(n)), parent: coParentSpec(parentSpec) });
   const why = hiddenReason(n); if (why) toast(cls + ' inserted. ' + why, 4500);
   return n;
 }
@@ -334,21 +539,27 @@ function quickGui(cls) {
 }
 function deleteSel() {
   if (!sel.length) return;
+  if (!run && !coGate('delete objects')) return;
+  const ids = sel.map(n => n.id);
   for (const n of sel) { const f = findNode(map, n.id); if (f) f.l.splice(f.l.indexOf(n), 1); }
   sel = []; commit();
+  for (const id of ids) coSend({ kind: 'delete', id });
 }
 function cloneTree(n) { const c = JSON.parse(JSON.stringify(n)); let id = newId(); (function re(x) { x.id = id++; x.c.forEach(re); })(c); return decorateAll({ workspace: [c] }).workspace[0]; }
 function duplicateSel() {
   if (!sel.length) return;
+  if (!run && !coGate('duplicate objects')) return;
   const out = [];
   for (const n of sel) {
     const f = findNode(map, n.id); if (!f) continue;
     const c = cloneTree(n); if (run) walk([c], x => { x.clientOnly = true; }); f.l.splice(f.l.indexOf(n) + 1, 0, c); out.push(c);
+    coSend({ kind: 'create', node: JSON.parse(JSON.stringify(c)), parent: coParentSpec(f.p || f.root) });
   }
   sel = out; commit(); toast('Duplicated');
 }
 function moveTo(n, spec, index) {         // flytta (ändra Parent). spec = nod | 'workspace' | 'startergui'
   const f = findNode(map, n.id); if (!f) return false;
+  if (!run && !coGate('move objects')) return false;
   if (typeof spec !== 'string' && (spec === n || isDesc(n, spec))) { toast("An object can't be placed inside itself."); return false; }
   const dest = listOf(spec), old = f.l.indexOf(n);
   f.l.splice(old, 1);
@@ -357,6 +568,7 @@ function moveTo(n, spec, index) {         // flytta (ändra Parent). spec = nod 
   dest.splice(Math.max(0, i), 0, n);
   collapsed.delete(typeof spec === 'string' ? spec : String(spec.id));
   sel = [n]; commit();
+  coSend({ kind: 'reparent', id: n.id, parent: typeof spec === 'string' ? 0 : spec.id, root: typeof spec === 'string' ? spec : ((findNode(map, spec.id) || {}).root || 'workspace') });
   const why = hiddenReason(n); if (why) toast(why, 4000);
   return true;
 }
@@ -534,7 +746,7 @@ addEventListener('mouseup', e => {
       if (n) setSel(P.multi ? (sel.includes(n) ? sel.filter(q => q !== n) : [...sel, n]) : [n]); else if (!P.multi) setSel([]);
     }
   }
-  if (dragging) { const m = dragging.moved; dragging = null; if (m) commit(true); }
+  if (dragging) { const m = dragging.moved, D = dragging; dragging = null; if (m) { commit(true); coSendDrag(D); } }
 });
 canvas.addEventListener('wheel', e => {
   e.preventDefault();
@@ -753,7 +965,7 @@ function renderExplorer() {
   let h = '';
   const rows = (list, depth) => {
     for (const n of list) {
-      h += `<div class="ex${ids.has(n.id) ? ' on' : ''}" draggable="true" data-id="${n.id}" style="padding-left:${6 + depth * 14}px">${car(n.id, n.c.length > 0)}${iconHTML(n)}<span class="nm">${esc(n.name)}</span><span class="cl">${n.cls === n.name ? '' : esc(n.cls)}</span><span class="plus" data-plus="${n.id}" title="Insert object into ${esc(n.name)}">+</span></div>`;
+      h += `<div class="ex${ids.has(n.id) ? ' on' : ''}" draggable="true" data-id="${n.id}" style="padding-left:${6 + depth * 14}px">${car(n.id, n.c.length > 0)}${iconHTML(n)}<span class="nm">${esc(n.name)}</span><span class="cl">${n.cls === n.name ? '' : esc(n.cls)}</span>${coMarkers(n.id)}<span class="plus" data-plus="${n.id}" title="Insert object into ${esc(n.name)}">+</span></div>`;
       if (n.c.length && !collapsed.has(String(n.id))) rows(n.c, depth + 1);
     }
   };
@@ -920,6 +1132,7 @@ function syncProps() {        // live-uppdatering nar vaerdet aendrats annat hal
 }
 function applyProp(el, finalize) {
   const k = el.dataset.k, i = el.dataset.i, first = sel[0]; if (!first) return;
+  if (!run && !coGate('change properties')) return;
   const firstDef = propsOf(first)[k]; if (!firstDef) return;
   let raw;
   if (el.type === 'checkbox') raw = el.checked;
@@ -932,6 +1145,7 @@ function applyProp(el, finalize) {
     else nv = cleanProp(def, def.t === 'ref' || def.t === 'int' ? Number(raw) : raw);
     const old = n.p[k];
     n.p[k] = nv;
+    coSend({ kind: 'set', id: n.id, key: k, value: JSON.parse(JSON.stringify(nv)) });
     if (finalize && k === 'MeshId' && n.cls === 'MeshPart' && nv) autoSize.add(n);
     if (run) { try { run.fr.contentWindow.__applyLive(n, k, old); } catch (e) {} } else if (isPartCls(n.cls)) refreshPart(n);
   }
@@ -946,7 +1160,7 @@ $('#props').addEventListener('input', e => {
 });
 $('#props').addEventListener('change', e => {
   const el = e.target;
-  if (el.dataset.name) { for (const q of sel) q.name = el.value.slice(0, 40) || q.cls; commit(true); return; }
+  if (el.dataset.name) { for (const q of sel) q.name = el.value.slice(0, 40) || q.cls; commit(true); for (const q of sel) coSend({ kind: 'rename', id: q.id, name: q.name }); return; }
   if (el.dataset.parent && run) { renderProps(); return; }
   if (el.dataset.parent) { const v = el.value, n = sel[0]; if (!moveTo(n, /^\d+$/.test(v) ? (findNode(map, +v) || {}).n : v)) renderProps(); return; }
   if (el.dataset.k) {
@@ -1320,7 +1534,7 @@ async function start() {
   if (edit && /^(?:[a-f0-9]{8}|[0-9]{10})$/.test(edit)) {
     try {
       const j = await (await fetch('api.php?action=get&id=' + edit, { cache: 'no-store' })).json();
-      const canEdit = j.isOwner || (j.legacy && USER && +USER.id === 1000000001);   // bara ägaren får redigera
+      const canEdit = j.isOwner || (j.legacy && USER && +USER.id === 1000000001) || (j.role && CAN_EDIT.has(j.role));   // ägaren eller en Team Create-roll med redigeringsrätt
       if (j.map && canEdit) {
         // Lokalt utkast kan vara nyare än serverkopian (ändringar sparade sedan senaste Publish,
         // t.ex. ett nytt Script – editorns Spara går till utkastet). Föredra utkastet när det
@@ -1329,9 +1543,13 @@ async function start() {
         const did = store.get('rbx_draft_id', ''), dtime = +store.get('rbx_draft_time', '0') || 0;
         const upd = (+j.updated || 0) * 1000;
         if (did === edit && dtime >= upd && d && (Array.isArray(d.workspace) || Array.isArray(d.parts))) {
-          loadMap(d, edit); loaded = true;
+          loadMap(d, edit); loaded = true; collabStart(edit, j.role);
           if (dtime > upd + 1000) toast('Draft restored from this browser – you have unpublished changes. Press Publish to save them online.', 6500);
-        } else { loadMap(j.map, USER ? edit : null); loaded = true; }
+        } else { loadMap(j.map, USER ? edit : null); loaded = true; collabStart(edit, j.role); }
+      }
+      else if (j.map && j.role && USER) {       // Team Create: Viewer/Tester får öppna spelet (read-only)
+        loadMap(j.map, edit); loaded = true; collabStart(edit, j.role);
+        toast('Team Create: you are ' + (ROLE_LABEL[j.role] || j.role) + ' on this game – viewing only.', 5000);
       }
       else if (j.map) toast('Only the game owner can edit this game.', 5000);
       else toast(j.error || 'Could not open that game.', 4000);
@@ -1345,6 +1563,30 @@ async function start() {
   cam.pos = [0, 22, 34]; cam.yaw = Math.PI; cam.pitch = -0.5; focusSel(); updateGname();
   if (!loaded) showHome('mine');                  // öppnar man Studio utan ett specifikt spel visas My Creations / mallar
 }
+// ---------- Team Create UI ----------
+const coCss = document.createElement('style');
+coCss.textContent = `
+  .ex .com { display:inline-block; width:8px; height:8px; border-radius:50%; margin-left:4px; vertical-align:middle; box-shadow:0 0 0 1px rgba(0,0,0,.35); }
+  .ex .com.edit { width:auto; height:auto; border-radius:3px; padding:0 3px; font-size:9px; line-height:12px; color:#111; }
+  #collabbar { position:fixed; left:10px; bottom:10px; z-index:40; background:#1d2129; color:#e8eaed; border:1px solid rgba(255,255,255,.12); border-radius:8px; padding:6px 10px; font-size:12px; cursor:pointer; user-select:none; }
+  #collabbar:hover { border-color:#3ca4e0; }
+  #collabnote { position:fixed; left:50%; transform:translateX(-50%); bottom:56px; z-index:60; background:rgba(20,24,32,.95); color:#e8eaed; border:1px solid rgba(255,255,255,.15); border-radius:8px; padding:7px 12px; font-size:12px; opacity:0; pointer-events:none; transition:opacity .25s; }
+  #collabnote.on { opacity:1; }
+  #tc-body .tcr { display:flex; align-items:center; gap:8px; padding:6px 4px; border-bottom:1px solid rgba(255,255,255,.07); }
+  #tc-body .tc-dot { width:12px; height:12px; border-radius:50%; flex:none; }
+  #tc-body .tc-nm { flex:1; font-weight:600; }
+  #tc-body .tc-st { font-size:11px; color:#9aa0a6; min-width:130px; text-align:right; }
+  #tc-body .tc-st.on { color:#42c76b; }
+  #tc-body .tc-role { font-size:12px; }
+  #tc-body .tc-rm { background:none; border:1px solid rgba(255,255,255,.2); color:#ff8a8a; border-radius:5px; cursor:pointer; padding:1px 6px; }
+  #tc-body .tc-rm:hover { border-color:#ff8a8a; }
+  #tc-body .tcr.inv input { flex:1; background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.15); color:inherit; border-radius:6px; padding:5px 8px; }
+  #tc-body .tcr.inv select { background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.15); color:inherit; border-radius:6px; padding:5px; }
+  #tc-body .tc-note { color:#9aa0a6; font-size:11px; padding:8px 4px; line-height:1.5; }
+`;
+document.head.appendChild(coCss);
+$('#b-team').onclick = () => teamDialog();
+
 await start();
 
 let last = performance.now();
@@ -1367,7 +1609,7 @@ function frame(now) {
   if (sceneDirty) rebuildScene();
   if (guiDirty) rebuildGuiLayer();
   const ps = selParts();
-  applyCamera(); updateOutlines(ps); updateHandles(ps); updateGuiBox();
+  applyCamera(); updateOutlines(ps); updateHandles(ps); updateGuiBox(); collab3D(dt);
   if (fx) fx.update(dt);
   if (worldGuis) worldGuis.update(cam, vp.clientWidth || 1, vp.clientHeight || 1);
   tickViewports(now / 1000);

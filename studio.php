@@ -151,6 +151,7 @@ body.running #hint,body.running #guiBox{display:none}
     <b>Studio</b><span class="gname" id="gname"></span>
     <button id="b-new">New</button>
     <button id="b-set" title="Game Settings: info, permissions, API services, HTTP, age guidelines">⚙ Game Settings</button>
+    <button id="b-team" hidden title="Team Create: collaborators, roles and live status">👥 Team Create</button>
     <a href="./">Home</a>
     <span class="sp"></span>
 <?php if ($me): ?>
