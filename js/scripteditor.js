@@ -252,8 +252,10 @@ function createScriptEditor(opts) {
   const css = document.createElement('style');
   css.textContent = `#se{position:fixed;inset:2.5vh 2.5vw;z-index:400;background:#1e1e1e;border:1px solid #3a3d42;border-radius:10px;display:none;flex-direction:column;box-shadow:0 14px 50px rgba(0,0,0,.65);color:#d7dadd;font:13px sans-serif;overflow:hidden}
 #se *{box-sizing:border-box}
-#se .tabrow{display:flex;align-items:stretch;gap:0;padding:0 6px;background:#2d2d30;border-bottom:1px solid #1e1e1e;flex:none;overflow:hidden}
-#se .crumbline{flex:none;padding:3px 12px 4px;background:#1e1e1e;color:#9d9d9d;font-size:11px;border-bottom:1px solid #2d2d30;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:none}
+#sebar{display:flex;flex-direction:column}
+#sebar.inmain{position:absolute;top:0;left:0;right:0;z-index:40;box-shadow:0 2px 10px rgba(0,0,0,.45)}
+#se .tabrow,#sebar .tabrow{display:flex;align-items:stretch;gap:0;padding:0 6px;background:#2d2d30;border-bottom:1px solid #1e1e1e;flex:none;overflow:hidden}
+#se .crumbline,#sebar .crumbline{flex:none;padding:3px 12px 4px;background:#1e1e1e;color:#9d9d9d;font-size:11px;border-bottom:1px solid #2d2d30;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:none}
 #se .tabs{display:flex;gap:2px;overflow-x:auto;flex:1;scrollbar-width:thin}
 #se .tab{display:flex;align-items:center;gap:6px;padding:7px 9px;color:#cccccc;cursor:pointer;white-space:nowrap;font-size:12px;user-select:none;border-right:1px solid #252526;border-top:2px solid transparent;background:transparent}
 #se .tab:hover{background:#3a3d41}
@@ -296,13 +298,15 @@ function createScriptEditor(opts) {
 #se .meas{position:absolute;visibility:hidden;white-space:pre;left:-9999px;top:0;font-family:Consolas,'Courier New',monospace}`;
   document.head.appendChild(css);
 
+  const barEl = document.createElement('div'); barEl.id = 'sebar'; barEl.style.display = 'none';
+  barEl.innerHTML = '<div class="tabrow"><div class="tabs"></div><div class="btns" style="align-self:center;padding-left:8px"><button data-a="save">Save</button><button class="g" data-a="close">Close</button></div></div><div class="crumbline"></div>';
+  document.body.appendChild(barEl);
   const se = document.createElement('div'); se.id = 'se';
-  se.innerHTML = '<div class="tabrow"><div class="tabs"></div><div class="btns" style="align-self:center;padding-left:8px"><button data-a="save">Save</button><button class="g" data-a="close">Close</button></div></div><div class="crumbline"></div>'
-    + '<div class="findbar"><input class="fq" placeholder="Sök (Enter = nästa)" spellcheck="false"><input class="rq" placeholder="Ersätt med" spellcheck="false"><span class="cnt"></span><button data-a="prev">Prev</button><button data-a="next">Next</button><button data-a="rep">Replace</button><button data-a="replall">All</button><button class="g" data-a="findx">✕</button></div>'
+  se.innerHTML = '<div class="findbar"><input class="fq" placeholder="Sök (Enter = nästa)" spellcheck="false"><input class="rq" placeholder="Ersätt med" spellcheck="false"><span class="cnt"></span><button data-a="prev">Prev</button><button data-a="next">Next</button><button data-a="rep">Replace</button><button data-a="replall">All</button><button class="g" data-a="findx">✕</button></div>'
     + '<div class="main"><div class="gutter"></div><div class="docs"><div class="meas">0000000000</div><div class="errline"></div><div class="ac"></div></div></div>'
     + '<div class="helpbar"></div><div class="status"><span class="pos"></span><span class="sel"></span><span class="emsg"></span><span class="zoom"></span><span style="opacity:.55">Luau · Ctrl+Space = förslag · Ctrl+S = spara</span></div>';
   document.body.appendChild(se);
-  const tabsEl = se.querySelector('.tabs'), crumbEl = se.querySelector('.crumbline'), gutterEl = se.querySelector('.gutter'),
+  const tabsEl = barEl.querySelector('.tabs'), crumbEl = barEl.querySelector('.crumbline'), gutterEl = se.querySelector('.gutter'),
     docsEl = se.querySelector('.docs'), measEl = se.querySelector('.meas'), errlineEl = se.querySelector('.errline'),
     acEl = se.querySelector('.ac'), helpEl = se.querySelector('.helpbar'), findEl = se.querySelector('.findbar'),
     fqEl = se.querySelector('.fq'), rqEl = se.querySelector('.rq'), cntEl = se.querySelector('.cnt'),
@@ -310,6 +314,21 @@ function createScriptEditor(opts) {
 
   const docs = [];          // { node, doc, ta, pre, saved, errLine, errMsg }
   let active = -1;
+  let worldOn = false;      // World-fliken aktiv = overlay dold, flikraden ligger over 3D-vyn
+  const barHost = () => (typeof opts.barHost === 'function' ? opts.barHost() : opts.barHost) || document.body;
+  function mountBar(where) {
+    if (where === 'se') { if (barEl.parentNode !== se) se.insertBefore(barEl, se.firstChild); barEl.classList.remove('inmain'); }
+    else { const h = barHost(); if (barEl.parentNode !== h) h.appendChild(barEl); barEl.classList.add('inmain'); }
+  }
+  function worldView() {
+    if (!docs.length) return;
+    se.style.display = 'none'; worldOn = true;
+    mountBar('host'); renderTabs(); closeAC(); findEl.classList.remove('on');
+  }
+  function showScript(i) {
+    worldOn = false; mountBar('se'); se.style.display = 'flex';
+    switchTo(i);
+  }
   let charW = 7.2, LH = 19;
 
   const isOpen = () => se.style.display === 'flex';
@@ -370,7 +389,8 @@ function createScriptEditor(opts) {
 
   // ---- tabs + docs ----
   function renderTabs() {
-    let h = '';
+    barEl.style.display = docs.length ? 'flex' : 'none';
+    let h = '<div class="tab wtab' + (worldOn ? ' on' : '') + '" data-i="-1" title="Tillbaka till v\u00e4rlden"><span class="ico">\ud83c\udf0d</span>World</div>';
     docs.forEach((d, i) => {
       const path = (() => { try { return (pathOf(d.node) || []).join(' \u25b8 '); } catch (e) { return d.node.name; } })();
       h += '<div class="tab' + (i === active ? ' on' : '') + (d.ta.value !== d.saved ? ' dirty' : '') + '" data-i="' + i + '" title="' + escHtml(path) + '"><span class="ico">\ud83d\udcdc</span>' + escHtml(d.node.name) + '<span class="dot"></span><span class="x" data-x="' + i + '" title="St\u00e4ng (sparar)">\u2715</span></div>';
@@ -382,6 +402,7 @@ function createScriptEditor(opts) {
 
   function switchTo(i) {
     if (i < 0 || i >= docs.length) { active = -1; return; }
+    worldOn = false;
     active = i;
     docs.forEach((d, k) => d.doc.classList.toggle('on', k === i));
     const d = cur();
@@ -408,9 +429,8 @@ function createScriptEditor(opts) {
       ta.addEventListener('keydown', onKey);
       checkDoc(d);
     }
-    se.style.display = 'flex';
     applyFont();
-    switchTo(i);
+    showScript(i);
   }
 
   function dirtyCheck(d) { clearTimeout(d.checkT); d.checkT = setTimeout(() => checkDoc(d), 350); renderTabs(); }
@@ -419,8 +439,8 @@ function createScriptEditor(opts) {
     const d = docs[i]; if (!d) return;
     if (d.ta.value !== d.saved) saveDoc(d);
     d.doc.remove(); docs.splice(i, 1);
-    if (!docs.length) { se.style.display = 'none'; active = -1; return; }
-    switchTo(Math.min(i, docs.length - 1));
+    if (!docs.length) { se.style.display = 'none'; active = -1; worldOn = false; barEl.style.display = 'none'; if (barEl.parentNode) barEl.parentNode.removeChild(barEl); return; }
+    showScript(Math.min(i, docs.length - 1));
   }
 
   // ---- autocomplete ----
@@ -734,7 +754,7 @@ function createScriptEditor(opts) {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); onEnter(ta); onInput(d); return; }
     if (e.key === 'Tab') { e.preventDefault(); if (e.shiftKey) doIndent(ta, -1); else doIndent(ta, 1); onInput(d); return; }
     if (e.key === 'Backspace') { e.preventDefault(); backspacePair(ta); onInput(d); return; }
-    if (e.key === 'Escape') { e.preventDefault(); if (findEl.classList.contains('on')) { findEl.classList.remove('on'); ta.focus(); } else se.style.display = 'none'; return; }
+    if (e.key === 'Escape') { e.preventDefault(); if (findEl.classList.contains('on')) { findEl.classList.remove('on'); ta.focus(); } else worldView(); return; }
     if (e.key.length === 1 && !ctrl && !e.altKey) { e.preventDefault(); typeChar(ta, e.key); onInput(d); return; }
     setTimeout(() => { statusUpdate(d); collectSuggestions(d, false); }, 0);
   }
@@ -744,13 +764,16 @@ function createScriptEditor(opts) {
     const x = e.target.closest('.x');
     if (x) { e.stopPropagation(); closeDoc(+x.dataset.x); return; }
     const tab = e.target.closest('.tab');
-    if (tab) switchTo(+tab.dataset.i);
+    if (!tab) return;
+    if (tab.dataset.i === '-1') { worldView(); return; }
+    const i = +tab.dataset.i;
+    if (se.style.display !== 'flex' || worldOn) showScript(i); else switchTo(i);
   });
   se.addEventListener('click', e => {
     const a = e.target.dataset.a;
     const d = cur(); if (!d) return;
     if (a === 'save') saveDoc(d);
-    else if (a === 'close') { if (d.ta.value !== d.saved) saveDoc(d); se.style.display = 'none'; }
+    else if (a === 'close') { if (d.ta.value !== d.saved) saveDoc(d); worldView(); }
     else if (a === 'next') findNext(d, false);
     else if (a === 'prev') findNext(d, true);
     else if (a === 'rep') replaceOne(d);
@@ -770,7 +793,7 @@ function createScriptEditor(opts) {
   function open(node) { openDoc(node); }
   function closeAll() { while (docs.length) { const d = docs.pop(); d.doc.remove(); } se.style.display = 'none'; active = -1; }
   applyFont();
-  return { open, closeAll, isOpen, get docs() { return docs; }, get active() { return active; }, saveDoc };
+  return { open, closeAll, isOpen, bar: barEl, get docs() { return docs; }, get active() { return active; }, saveDoc };
 }
 
 export { createScriptEditor, highlight, localVars, membersOf, resolveBase, ENUMS, MEMBERS, GLOBAL_DOC, DATA_TYPES, SERVICES, KW };

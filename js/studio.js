@@ -30,7 +30,7 @@ const NO_SERVER = "You can't access server-side from the client. In test mode yo
 const isScriptCls = c => c === 'LocalScript' || c === 'Script' || c === 'ModuleScript';
 // pathOf: nod -> sökväg som t.ex. ['Workspace', 'Script'] (används av editorns breadcrumb/tabs)
 const pathOf = n => { const out = []; const go = (list, trail) => { for (const x of list) { if (x === n) { out.push(...trail, x.name); return true; } if (x.c && go(x.c, [...trail, x.name])) return true; } return false; }; for (const [k, label] of Object.entries(ROOTS)) { if (go(map[k] || [], [label])) break; } return out; };
-const scriptEditor = SE.createScriptEditor({ map: () => map, commit: () => commit(true), pathOf, runMode: () => !!run });
+const scriptEditor = SE.createScriptEditor({ map: () => map, commit: () => commit(true), pathOf, runMode: () => !!run, barHost: () => $('#vp') });
 function openEditor(n) {
   if (run && n.cls === 'Script') { modal(`<h2>Server-side script</h2><div style="line-height:1.6">${esc(NO_SERVER)}<br><br><b>${esc(n.name)}</b> is a server <code>Script</code> – its source stays on the server. Stop the test to edit it.</div><div class="acts"><button class="b p" data-a="x">OK</button></div>`).el.addEventListener('click', e => { if (e.target.dataset.a === 'x') e.currentTarget.remove(); }); return; }
   scriptEditor.open(n);
@@ -664,7 +664,7 @@ document.querySelectorAll('[data-add]').forEach(b => b.addEventListener('click',
 document.querySelectorAll('[data-gadd]').forEach(b => b.addEventListener('click', () => quickGui(b.dataset.gadd)));
 $('#b-obj').onclick = e => { const r = e.currentTarget.getBoundingClientRect(); showInsertMenu(r.left, r.bottom + 4, sel.length === 1 ? String(sel[0].id) : 'workspace'); };
 for (const [id, cls] of [['b-scr', 'Script'], ['b-lscr', 'LocalScript'], ['b-mod', 'ModuleScript'], ['b-rev', 'RemoteEvent'], ['b-rfn', 'RemoteFunction']]) {
-  $('#' + id).onclick = () => { const n = insertInstance(cls, DEFAULT_ROOT[cls] || 'workspace'); if (n && isScriptCls(cls)) { n.name = cls; refreshUI(); } };
+  $('#' + id).onclick = () => { const n = insertInstance(cls, DEFAULT_ROOT[cls] || 'workspace'); if (n && isScriptCls(cls)) { n.name = cls; refreshUI(); openEditor(n); } };
 }
 $('#b-val').onclick = e => { const r = e.currentTarget.getBoundingClientRect(); showInsertMenu(r.left, r.bottom + 4, sel.length === 1 ? String(sel[0].id) : 'workspace', 'Value'); };
 $('#b-dup').onclick = duplicateSel; $('#b-del').onclick = deleteSel; $('#b-rot').onclick = rotateSel;
