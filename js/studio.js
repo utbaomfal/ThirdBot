@@ -10,38 +10,8 @@ const { createFx } = FXM;
 const LUA = await import('./luau.js' + Q);
 const RF = await import('./rbxfile.js' + Q);
 
-// ---------- Skript-editor (LocalScript) ----------
-const edCss = document.createElement('style');
-edCss.textContent = `#sedit{position:fixed;inset:5vh 8vw;z-index:200;background:#1e1f22;border:1px solid #444;border-radius:8px;display:none;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,.6);color:#ddd;font:13px sans-serif}
-#sedit .h{display:flex;gap:8px;align-items:center;padding:8px 10px;background:#2b2d31;border-radius:8px 8px 0 0}#sedit .h b{flex:1}
-#sedit button{background:#3b6fd4;color:#fff;border:0;border-radius:5px;padding:5px 12px;cursor:pointer}#sedit button.g{background:#444}
-#sedit .body{flex:1;display:flex;min-height:0}#sedit .ln{width:44px;background:#252629;color:#777;font:13px/1.5 Consolas,monospace;text-align:right;padding:8px 6px;overflow:hidden;white-space:pre;user-select:none}
-#sedit textarea{flex:1;background:#1e1f22;color:#e6e6e6;border:0;outline:0;resize:none;font:13px/1.5 Consolas,'Courier New',monospace;padding:8px;tab-size:2;white-space:pre;overflow:auto}
-#sedit .err{padding:6px 10px;font:12px monospace;color:#ff7b7b;background:#2b2020;display:none}#sedit .err.ok{display:block;color:#7bd88f;background:#1f2b22}`;
-document.head.appendChild(edCss);
-const ed = document.createElement('div'); ed.id = 'sedit';
-ed.innerHTML = '<div class="h"><b></b><span style="opacity:.6">Ctrl+S = spara · Tab = indrag · körs när man trycker Play</span><button data-a="save">Save</button><button class="g" data-a="close">Close</button></div><div class="body"><div class="ln"></div><textarea spellcheck="false" maxlength="40000"></textarea></div><div class="err"></div>';
-document.body.appendChild(ed);
-let edNode = null;
-const edTa = ed.querySelector('textarea'), edLn = ed.querySelector('.ln'), edErr = ed.querySelector('.err');
-function edLines() { const n = edTa.value.split('\n').length; edLn.textContent = Array.from({ length: n }, (_, i) => i + 1).join('\n'); edLn.scrollTop = edTa.scrollTop; }
-function openEditor(n) {
-  if (run && n.cls === 'Script') { modal(`<h2>Server-side script</h2><div style="line-height:1.6">${esc(NO_SERVER)}<br><br><b>${esc(n.name)}</b> is a server <code>Script</code> – its source stays on the server. Stop the test to edit it.</div><div class="acts"><button class="b p" data-a="x">OK</button></div>`).el.addEventListener('click', e => { if (e.target.dataset.a === 'x') e.currentTarget.remove(); }); return; }
-  edNode = n; ed.querySelector('b').textContent = '📜 ' + n.name + ' (' + n.cls + ')'; edTa.value = n.p.Source || ''; edErr.style.display = 'none'; ed.style.display = 'flex'; edLines(); edTa.focus(); }
-function edSave() {
-  if (!edNode) return;
-  const err = LUA.checkSyntax(edTa.value);
-  edNode.p.Source = edTa.value.slice(0, 40000); commit(true);
-  edErr.style.display = 'block'; edErr.className = 'err' + (err ? '' : ' ok'); edErr.textContent = err ? 'Syntax error: ' + err + '  (saved anyway)' : 'Saved – no syntax errors.';
-}
-edTa.addEventListener('input', edLines); edTa.addEventListener('scroll', () => { edLn.scrollTop = edTa.scrollTop; });
-edTa.addEventListener('keydown', e => {
-  e.stopPropagation();
-  if (e.key === 'Tab') { e.preventDefault(); const a = edTa.selectionStart, b = edTa.selectionEnd; edTa.setRangeText('  ', a, b, 'end'); edLines(); }
-  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); edSave(); }
-  else if (e.key === 'Escape') { ed.style.display = 'none'; }
-});
-ed.addEventListener('click', e => { const a = e.target.dataset.a; if (a === 'save') edSave(); else if (a === 'close') { edSave(); ed.style.display = 'none'; } });
+// ---------- Skript-editor (Roblox Studio-lik: tabs, syntaxfärger, autocomplete, felmarkering) ----------
+const SE = await import('./scripteditor.js' + Q);
 
 
 const $ = s => document.querySelector(s);
@@ -58,6 +28,13 @@ const ROOTS = { workspace: 'Workspace', startergui: 'StarterGui', serverscriptse
 const SERVER_ROOTS = new Set(['serverscriptservice', 'serverstorage']);          // finns bara på servern: syns inte i testläget (klientvy)
 const NO_SERVER = "You can't access server-side from the client. In test mode you are the client: ServerScriptService, ServerStorage and the source of server Scripts are not available.";
 const isScriptCls = c => c === 'LocalScript' || c === 'Script' || c === 'ModuleScript';
+// pathOf: nod -> sökväg som t.ex. ['Workspace', 'Script'] (används av editorns breadcrumb/tabs)
+const pathOf = n => { const out = []; const go = (list, trail) => { for (const x of list) { if (x === n) { out.push(...trail, x.name); return true; } if (x.c && go(x.c, [...trail, x.name])) return true; } return false; }; for (const [k, label] of Object.entries(ROOTS)) { if (go(map[k] || [], [label])) break; } return out; };
+const scriptEditor = SE.createScriptEditor({ map: () => map, commit: () => commit(true), pathOf, runMode: () => !!run });
+function openEditor(n) {
+  if (run && n.cls === 'Script') { modal(`<h2>Server-side script</h2><div style="line-height:1.6">${esc(NO_SERVER)}<br><br><b>${esc(n.name)}</b> is a server <code>Script</code> – its source stays on the server. Stop the test to edit it.</div><div class="acts"><button class="b p" data-a="x">OK</button></div>`).el.addEventListener('click', e => { if (e.target.dataset.a === 'x') e.currentTarget.remove(); }); return; }
+  scriptEditor.open(n);
+}
 const DEFAULT_ROOT = { Script: 'serverscriptservice', ModuleScript: 'replicatedstorage', RemoteEvent: 'replicatedstorage', RemoteFunction: 'replicatedstorage', BindableEvent: 'replicatedstorage', BindableFunction: 'replicatedstorage', LocalScript: 'workspace' };
 
 // =====================================================================
