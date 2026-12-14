@@ -252,12 +252,13 @@ function createScriptEditor(opts) {
   const css = document.createElement('style');
   css.textContent = `#se{position:fixed;inset:2.5vh 2.5vw;z-index:400;background:#1e1f22;border:1px solid #3a3d42;border-radius:10px;display:none;flex-direction:column;box-shadow:0 14px 50px rgba(0,0,0,.65);color:#d7dadd;font:13px sans-serif;overflow:hidden}
 #se *{box-sizing:border-box}
-#se .tabrow{display:flex;align-items:center;gap:8px;padding:5px 10px;background:#2b2d31;border-bottom:1px solid #232427;flex:none}
-#se .crumb{opacity:.6;font-size:12px;white-space:nowrap}
+#se .tabrow{display:flex;align-items:stretch;gap:0;padding:0 6px;background:#252629;border-bottom:1px solid #1b1c1f;flex:none;overflow:hidden}
+#se .crumbline{flex:none;padding:3px 12px 4px;background:#232427;color:#8a9097;font-size:11px;border-bottom:1px solid #1b1c1f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:none}
 #se .tabs{display:flex;gap:2px;overflow-x:auto;flex:1;scrollbar-width:thin}
-#se .tab{display:flex;align-items:center;gap:6px;padding:5px 8px;border-radius:6px;color:#b7bcc2;cursor:pointer;white-space:nowrap;font-size:12px;user-select:none}
-#se .tab:hover{background:#34373c}
-#se .tab.on{background:#1e1f22;color:#fff}
+#se .tab{display:flex;align-items:center;gap:6px;padding:7px 9px;color:#9da3ab;cursor:pointer;white-space:nowrap;font-size:12px;user-select:none;border-right:1px solid #1b1c1f;border-top:2px solid transparent;background:transparent}
+#se .tab:hover{background:#2d2f33}
+#se .tab.on{background:#1e1f22;color:#fff;border-top:2px solid #3b6fd4}
+#se .tab .ico{font-size:11px;opacity:.85}
 #se .tab .dot{width:7px;height:7px;border-radius:50%;background:#e5c07b;display:none;flex:none}
 #se .tab.dirty .dot{display:block}
 #se .tab .x{opacity:.45;cursor:pointer;padding:0 3px;border-radius:3px}
@@ -296,12 +297,12 @@ function createScriptEditor(opts) {
   document.head.appendChild(css);
 
   const se = document.createElement('div'); se.id = 'se';
-  se.innerHTML = '<div class="tabrow"><span class="crumb"></span><div class="tabs"></div><div class="btns"><button data-a="save">Save</button><button class="g" data-a="close">Close</button></div></div>'
+  se.innerHTML = '<div class="tabrow"><div class="tabs"></div><div class="btns" style="align-self:center;padding-left:8px"><button data-a="save">Save</button><button class="g" data-a="close">Close</button></div></div><div class="crumbline"></div>'
     + '<div class="findbar"><input class="fq" placeholder="Sök (Enter = nästa)" spellcheck="false"><input class="rq" placeholder="Ersätt med" spellcheck="false"><span class="cnt"></span><button data-a="prev">Prev</button><button data-a="next">Next</button><button data-a="rep">Replace</button><button data-a="replall">All</button><button class="g" data-a="findx">✕</button></div>'
     + '<div class="main"><div class="gutter"></div><div class="docs"><div class="meas">0000000000</div><div class="errline"></div><div class="ac"></div></div></div>'
     + '<div class="helpbar"></div><div class="status"><span class="pos"></span><span class="sel"></span><span class="emsg"></span><span class="zoom"></span><span style="opacity:.55">Luau · Ctrl+Space = förslag · Ctrl+S = spara</span></div>';
   document.body.appendChild(se);
-  const tabsEl = se.querySelector('.tabs'), crumbEl = se.querySelector('.crumb'), gutterEl = se.querySelector('.gutter'),
+  const tabsEl = se.querySelector('.tabs'), crumbEl = se.querySelector('.crumbline'), gutterEl = se.querySelector('.gutter'),
     docsEl = se.querySelector('.docs'), measEl = se.querySelector('.meas'), errlineEl = se.querySelector('.errline'),
     acEl = se.querySelector('.ac'), helpEl = se.querySelector('.helpbar'), findEl = se.querySelector('.findbar'),
     fqEl = se.querySelector('.fq'), rqEl = se.querySelector('.rq'), cntEl = se.querySelector('.cnt'),
@@ -372,11 +373,11 @@ function createScriptEditor(opts) {
     let h = '';
     docs.forEach((d, i) => {
       const path = (() => { try { return (pathOf(d.node) || []).join(' \u25b8 '); } catch (e) { return d.node.name; } })();
-      h += '<div class="tab' + (i === active ? ' on' : '') + (d.ta.value !== d.saved ? ' dirty' : '') + '" data-i="' + i + '" title="' + escHtml(path) + '"><span class="dot"></span>' + escHtml(d.node.name) + '<span class="x" data-x="' + i + '">\u2715</span></div>';
+      h += '<div class="tab' + (i === active ? ' on' : '') + (d.ta.value !== d.saved ? ' dirty' : '') + '" data-i="' + i + '" title="' + escHtml(path) + '"><span class="ico">\ud83d\udcdc</span>' + escHtml(d.node.name) + '<span class="dot"></span><span class="x" data-x="' + i + '" title="St\u00e4ng (sparar)">\u2715</span></div>';
     });
     tabsEl.innerHTML = h;
     const d = cur();
-    crumbEl.textContent = d ? ((getMap() && getMap().name ? getMap().name + ' \u25b8 ' : '') + (() => { try { return (pathOf(d.node) || []).join(' \u25b8 '); } catch (e) { return d.node.name; } })()) : '';
+    if (d) { crumbEl.style.display = 'block'; crumbEl.textContent = (getMap() && getMap().name ? getMap().name + ' > ' : '') + (() => { try { return (pathOf(d.node) || []).join(' > '); } catch (e) { return d.node.name; } })(); } else crumbEl.style.display = 'none';
   }
 
   function switchTo(i) {
@@ -402,7 +403,7 @@ function createScriptEditor(opts) {
       docs.push(d); i = docs.length - 1;
       ta.addEventListener('input', () => { render(d); dirtyCheck(d); onInput(d); });
       ta.addEventListener('scroll', () => { d.pre.scrollTop = ta.scrollTop; d.pre.scrollLeft = ta.scrollLeft; gutterEl.scrollTop = ta.scrollTop; placeErrline(d); closeAC(); });
-      ta.addEventListener('keyup', () => statusUpdate(d));
+      ta.addEventListener('keyup', () => { statusUpdate(d); updateSignature(d); });
       ta.addEventListener('click', () => { statusUpdate(d); maybeShowAC(d); });
       ta.addEventListener('keydown', onKey);
       checkDoc(d);
@@ -450,6 +451,7 @@ function createScriptEditor(opts) {
     helpEl.style.display = 'block';
   }
   function closeAC() { acEl.style.display = 'none'; acItems = []; helpEl.style.display = 'none'; }
+  function hideHelp() { helpEl.style.display = 'none'; }
   function acMove(d, dir) {
     if (!acItems.length) return;
     acIdx = (acIdx + dir + acItems.length) % acItems.length;
@@ -499,12 +501,73 @@ function createScriptEditor(opts) {
       for (const k of KW) if (!word || k.startsWith(word)) items.push({ name: k, kind: 'k', doc: 'Luau-nyckelord.' });
       items = items.slice(0, 60);
     }
+    if (items && items.length && dotCh === ':') items = items.filter(x => x.kind === 'f');
     if (items && items.length) buildAC(d, items, wordStart); else closeAC();
   }
 
   function maybeShowAC(d) { if (acItems.length) return; const ta = d.ta; if (document.activeElement === ta) { /* visa bara vid tangenter/Ctrl+Space */ } }
 
-  function onInput(d) { render(d); dirtyCheck(d); collectSuggestions(d, false); statusUpdate(d); }
+  // ---- signaturhjalp: funktion + parametrar medan man skriver inuti anropet ----
+  function enclosingCall(src, pos) {
+    let depth = 0, i = pos - 1;
+    while (i >= 0) {
+      const ch = src[i];
+      if (ch === ')') depth++;
+      else if (ch === '(') { if (depth === 0) break; depth--; }
+      i--;
+    }
+    if (i < 0) return null;
+    let j = i - 1; while (j >= 0 && /\s/.test(src[j])) j--;
+    const end = j + 1;
+    while (j >= 0 && /[\w.:]/.test(src[j])) j--;
+    const name = src.slice(j + 1, end);
+    if (!/[A-Za-z_]/.test(name)) return null;
+    let depth2 = 0, arg = 0;
+    for (let k = i + 1; k < pos; k++) { const c = src[k]; if (c === '(' || c === '{' || c === '[') depth2++; else if (c === ')' || c === '}' || c === ']') depth2--; else if (c === ',' && depth2 === 0) arg++; }
+    return { name, arg };
+  }
+  const SIGS = {
+    'Instance.new': 'className, parent',
+    'Vector3.new': 'x, y, z', 'Vector2.new': 'x, y', 'CFrame.new': 'position | x, y, z', 'Color3.new': 'red, green, blue',
+    'Color3.fromRGB': 'red, green, blue', 'Color3.fromHSV': 'hue, saturation, value', 'UDim2.new': 'xScale, xOffset, yScale, yOffset',
+    'UDim2.fromScale': 'xScale, yScale', 'UDim2.fromOffset': 'xOffset, yOffset', 'UDim.new': 'scale, offset',
+    'TweenInfo.new': 'time, easingStyle, easingDirection, repeatCount, reverses, delayTime', 'Ray.new': 'origin, direction',
+    'Random.new': 'seed', 'BrickColor.new': 'color', 'NumberRange.new': 'min, max', 'CFrame.lookAt': 'from, to', 'CFrame.Angles': 'rx, ry, rz',
+    GetService: 'serviceName', WaitForChild: 'childName, timeout', FindFirstChild: 'childName, recursive', FindFirstChildOfClass: 'className',
+    GetChildren: '', GetDescendants: '', Destroy: '', Clone: '', IsA: 'className', IsAncestorOf: 'descendant',
+    GetPropertyChangedSignal: 'property', GetUserThumbnailAsync: 'userId, thumbnailType, thumbnailSize',
+    GetPlayers: '', GetPlayerFromCharacter: 'character', Kick: 'message', PlayerAdded: '', CharacterAdded: '',
+    FireServer: '...', FireClient: 'player, ...', FireAllClients: '...', Connect: 'callback',
+    Play: '', Stop: '', Emit: 'particleCount', PivotTo: 'cframe', GetPivot: '', MoveTo: 'position', ScaleTo: 'scale',
+    Raycast: 'origin, direction, raycastParams', Create: 'instance, tweenInfo, propertyTable',
+    IsKeyDown: 'keyCode', GetMouseLocation: '', InputBegan: '', RenderStepped: '', Heartbeat: '',
+    GetAsync: 'key', SetAsync: 'key, value', JSONEncode: 'table', JSONDecode: 'jsonString',
+    NextNumber: 'min, max', NextInteger: 'min, max', AddItem: 'instance, lifetime', AddTag: 'instance, tag', GetTagged: 'tag',
+    BindAction: 'actionName, handler, touchEnabled, ...keyCodes', UnbindAction: 'actionName',
+    wait: 'seconds', spawn: 'function', delay: 'seconds, function', defer: 'function',
+    format: 'formatString, ...', sub: 'text, start, end', split: 'text, separator', insert: 'table, position, value',
+    remove: 'table, position', find: 'table, value', sort: 'table, compareFunc', concat: 'table, separator',
+    random: 'min, max', clamp: 'value, min, max', floor: 'value', ceil: 'value', abs: 'value', sqrt: 'value',
+    sin: 'radians', cos: 'radians', rad: 'degrees', deg: 'radians', min: '...', max: '...', atan2: 'y, x',
+    WorldToViewportPoint: 'worldPoint', GetTouchingParts: '', ChangeState: 'state', GetState: '', Move: 'direction',
+  };
+  function updateSignature(d) {
+    if (acItems.length) return;                    // helpbar visar doktext foer autocomplete
+    const c = enclosingCall(d.ta.value, d.ta.selectionStart);
+    if (c) {
+      const sig = SIGS[c.name] !== undefined ? SIGS[c.name] : SIGS[c.name.split(/[.:]/).pop()];
+      if (sig !== undefined) {
+        const parts = sig === '' ? [] : sig.split(', ');
+        const shown = parts.length ? parts.map((p, i) => i === c.arg ? '<b>' + escHtml(p) + '</b>' : escHtml(p)).join(', ') : '';
+        helpEl.innerHTML = escHtml(c.name) + '(' + shown + ')';
+        helpEl.style.display = 'block';
+        return;
+      }
+    }
+    helpEl.style.display = 'none';
+  }
+
+  function onInput(d) { render(d); dirtyCheck(d); collectSuggestions(d, false); updateSignature(d); statusUpdate(d); }
 
   // ---- redigeringskommandon (Roblox Studio-liknande) ----
   const PAIRS = { '(': ')', '[': ']', '{': '}', '"': '"', "'": "'" };
@@ -649,6 +712,7 @@ function createScriptEditor(opts) {
     const ta = d.ta, ctrl = e.ctrlKey || e.metaKey;
     e.stopPropagation();
     if (ctrl && e.key.toLowerCase() === 's') { e.preventDefault(); saveDoc(d); return; }
+    if (ctrl && e.key === 'Tab') { e.preventDefault(); if (docs.length > 1) switchTo((active + (e.shiftKey ? docs.length - 1 : 1)) % docs.length); return; }
     if (ctrl && e.key === ' ') { e.preventDefault(); collectSuggestions(d, true); return; }
     if (ctrl && (e.key === '=' || e.key === '+')) { e.preventDefault(); fontSize = Math.min(28, fontSize + 1); applyFont(); return; }
     if (ctrl && e.key === '-') { e.preventDefault(); fontSize = Math.max(10, fontSize - 1); applyFont(); return; }
