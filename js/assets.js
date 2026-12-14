@@ -17,12 +17,14 @@ export function cleanAsset(v) {          // normaliserar det man skriver i en Me
   if (typeof v !== 'string') return '';
   v = v.trim();
   const id = assetId(v); if (id) return 'rbxassetid://' + id;
+  if (/^data:image\//i.test(v)) return v;   // inline-bilder (t.ex. Players:GetUserThumbnailAsync)
   return /^https:\/\/[^\s<>"']{1,290}$/.test(v) ? v : '';
 }
 const base = (typeof document !== 'undefined' && document.baseURI) || (typeof location !== 'undefined' ? location.href : 'http://localhost/');
 export function assetSrc(s) {            // -> URL som <img>/<audio>/fetch kan använda, eller ''
   const id = assetId(s);
   if (id) return new URL('asset.php?id=' + id, base).href;
+  if (typeof s === 'string' && /^data:image\//i.test(s)) return s;
   return (typeof s === 'string' && /^https:\/\//.test(s)) ? s : '';
 }
 

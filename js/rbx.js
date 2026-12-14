@@ -149,6 +149,7 @@ function setupEnums() {
   defEnum('UserInputType', ['MouseButton1', 'MouseButton2', 'MouseButton3', 'MouseWheel', 'MouseMovement', 'Keyboard', 'Touch', 'None']); defEnum('UserInputState', ['Begin', 'Change', 'End', 'Cancel', 'None']);
   defEnum('RaycastFilterType', ['Exclude', 'Include', 'Blacklist', 'Whitelist']); defEnum('MouseBehavior', ['Default', 'LockCenter', 'LockCurrentPosition']); defEnum('CameraType', ['Fixed', 'Watch', 'Attach', 'Track', 'Follow', 'Custom', 'Scriptable', 'Orbital']);
   defEnum('HumanoidStateType', ['Idle', 'FallingDown', 'Running', 'Climbing', 'Freefall', 'Jumping', 'Landed', 'Seated', 'Dead', 'Physics', 'GettingUp', 'Swimming', 'None']);
+  defEnum('ThumbnailType', ['HeadShot', 'AvatarBust', 'AvatarThumbnail']); defEnum('ThumbnailSize', ['Size48x48', 'Size60x60', 'Size100x100', 'Size150x150', 'Size180x180', 'Size420x420']);
   defEnum('KeyCode', KEYNAMES);
   if (!ENUMS.has('AutomaticSize')) defEnum('AutomaticSize', ['None', 'X', 'Y', 'XY']);
 }
@@ -877,6 +878,18 @@ export function createRbx(ctx) {
   METHOD_CLASS.GetAsync = ['HttpService']; METHOD_CLASS.PostAsync = ['HttpService']; METHOD_CLASS.RequestAsync = ['HttpService']; METHOD_CLASS.UrlEncode = ['HttpService'];
   METHODS.GetOrderedDataStore = () => { throw err('OrderedDataStore is not supported'); };
   METHOD_CLASS.GetDataStore = ['DataStoreService']; METHOD_CLASS.GetOrderedDataStore = ['DataStoreService'];
+  // Players:GetUserThumbnailAsync(userId, thumbnailType, thumbnailSize) -> content, isReady (renderar ett riktigt portraett av spelarens avatar med kladoerna)
+  METHODS.GetUserThumbnailAsync = HG(function* (self, userId, thumbType, thumbSize) {
+    const uid = Math.floor(num(userId, 1, 'GetUserThumbnailAsync')) || 0;
+    const tn = t => (t && t.name) || 'HeadShot';
+    let url = null, fail = null, done = false;
+    Promise.resolve(ctx.hooks.thumbnail ? ctx.hooks.thumbnail(uid, tn(thumbType), tn(thumbSize)) : Promise.reject(new Error('thumbnails are not available here')))
+      .then(u => { url = u; done = true; }, e => { fail = e; done = true; });
+    while (!done) yield { k: 'wait', t: 0 };
+    if (fail) throw err('Players: ' + ((fail && fail.message) || fail));
+    return [url, true];
+  });
+  METHOD_CLASS.GetUserThumbnailAsync = ['Players'];
   const isMethodFor = (n, k) => { const cl = METHOD_CLASS[k]; if (!cl) return true; return cl.some(c => n.cls === c || isA(n, c)); };
 
   // ---- Raycast / kamera

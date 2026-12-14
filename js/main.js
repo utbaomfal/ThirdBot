@@ -296,6 +296,14 @@ function startScripts() {
         playersCount: () => net.remotes.size,
         devShiftLock: () => devShiftLock && !!SL.enabled,
         setDevShiftLock: v => { devShiftLock = !!v; updateSlUi(); if (!devShiftLock) toast('Shift Lock is disabled by the developer'); },
+        thumbnail: async (uid, ttype, tsize) => {   // Players:GetUserThumbnailAsync -> renderad avatar-portraett
+          const v = await avView;
+          const me = uid === identity.uid || uid === identity.num || !uid;
+          const seed = me ? (identity.seed || identity.num) : (uid > 0 ? uid : (identity.seed || identity.num));
+          let eq = me ? identity.eq : [];
+          try { if (!me && uid > 0) eq = (await v.equipOf([uid]))[uid] || []; } catch (e) { }
+          return v.avatarImage(seed, CFG, eq || []);
+        },
       },
     });
     rbx.onLog = (text, kind) => consoleLog(text, kind);
