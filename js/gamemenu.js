@@ -81,7 +81,17 @@ export function createGameMenu(o) {
     }).join('');
     panel.innerHTML = `<h3>Players <span style="color:#9a9c9e;font-weight:600">${list.length}</span></h3>${rows}${toast ? `<div class="bad">${esc(toast)}</div>` : ''}${o.user ? '' : '<div class="note">Log in to add friends and block players.</div>'}`;
     toast = '';
-    if (o.thumb) panel.querySelectorAll('.pav img').forEach(im => { o.thumb(+im.dataset.seed).then(src => { im.src = src; im.style.display = 'block'; im.previousSibling; const s = im.nextSibling; if (s) s.style.display = 'none'; }).catch(() => { }); });
+    if (o.thumb) {
+      // Hämta vad alla spelare har utrustat så porträtten visar kläder/hattar (som Roblox).
+      const uids = [...new Set(list.filter(p => p.uid > 0).map(p => p.uid))];
+      let eqMap = {};
+      if (uids.length) { try { const j = await (await fetch('api.php?action=equipped&ids=' + uids.slice(0, 40).join(','), { cache: 'no-store' })).json(); if (j.ok) eqMap = j.eq || {}; } catch (e) { } }
+      panel.querySelectorAll('.pav img').forEach(im => {
+        const seed = +im.dataset.seed;
+        const p = list.find(q => (q.seed || q.uid || q.name.length) === seed);
+        o.thumb(seed, p && eqMap[p.uid] || []).then(src => { im.src = src; im.style.display = 'block'; const s = im.nextSibling; if (s) s.style.display = 'none'; }).catch(() => { });
+      });
+    }
     panel.querySelectorAll('[data-f]').forEach(b => { b.onclick = async () => { b.classList.add('dis'); const j = await post('friend', { op: b.dataset.f, id: +b.dataset.id }); if (!j.ok) toast = j.error || 'Something went wrong.'; renderPlayers(); }; });
     panel.querySelectorAll('[data-more]').forEach(b => { b.onclick = e => { e.stopPropagation(); closeDd(); const uid = +b.dataset.more, blocked = o.blocked.has(uid), d = document.createElement('div'); d.className = 'dd';
       d.innerHTML = `<button data-x="profile">View Profile</button><button data-x="${blocked ? 'unblock' : 'block'}">${blocked ? 'Unblock' : 'Block'}</button><button data-x="report">Report</button>`; b.parentNode.appendChild(d);

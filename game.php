@@ -1,6 +1,7 @@
 <?php
 // Spelets sida (som Robloxs experience-sida): beskrivning, skapare, datum, likes/dislikes, åldersgräns, relaterade spel …
 require __DIR__ . '/site_ui.php';
+$cfg = require __DIR__ . '/config.php';
 $me = auth_user(); $meId = $me ? $me['id'] : 0;
 $id = (string)($_GET['g'] ?? '');
 $e = gm_valid_id($id) ? (gm_index()[$id] ?? null) : null;
@@ -78,8 +79,9 @@ async function loadPlayers() {
   const ps = j.players || [];
   document.getElementById('apc').textContent = ps.length ? '(' + ps.length + ')' : '';
   el.innerHTML = ps.length ? ps.map(p => { const hue = (p.id * 47) % 360;
-    return `<a href="profile.php?u=${encodeURIComponent(p.username)}"><span class="pav" style="background:hsl(${hue},45%,42%)">${aesc((p.display || '?')[0].toUpperCase())}</span>${aesc(p.display)}</a>`; }).join('')
+    return `<a data-uid="${p.id}" href="profile.php?u=${encodeURIComponent(p.username)}"><span class="pav" style="background:hsl(${hue},45%,42%)">${aesc((p.display || '?')[0].toUpperCase())}</span>${aesc(p.display)}</a>`; }).join('')
     : '<span class="sub">No one is playing right now. Be the first!</span>';
+  if (window.paintPlayers) window.paintPlayers();          // portratt med klader (modulen nedan)
 }
 loadPlayers(); setInterval(() => { if (!document.hidden) loadPlayers(); }, 30000);
 const $ = i => document.getElementById(i);
@@ -98,5 +100,21 @@ $('up').onclick = async () => paint(await call('vote', { id: ID, v: 1 }));
 $('down').onclick = async () => paint(await call('vote', { id: ID, v: -1 }));
 $('fav').onclick = async () => paint(await call('favorite', { id: ID }));
 const del = $('del'); if (del) del.onclick = async () => { if (!confirm('Delete this game forever?')) return; const j = await call('delete', { id: ID }); if (j && j.ok) location.href = './'; else alert((j && j.error) || 'Could not delete.'); };
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script type="module">
+// Portratt med klador/hattar for Active players-listan.
+const CFGP = <?= json_encode(['character' => $cfg['character'], 'animation' => $cfg['animation']]) ?>;
+window.paintPlayers = async () => {
+  const { avatarImage, equipOf } = await import('./js/avatarview.js?v=<?= (int)max(array_map('filemtime', glob(__DIR__ . '/js/*.js'))) ?>');
+  const els = [...document.querySelectorAll('#apl a[data-uid] .pav')].filter(s => !s.style.backgroundImage);
+  if (!els.length) return;
+  const eq = await equipOf([...new Set(els.map(s => +s.closest('a').dataset.uid))]);
+  for (const s of els) {
+    const uid = +s.closest('a').dataset.uid;
+    avatarImage(uid, CFGP, eq[uid] || []).then(src => { s.style.backgroundImage = `url(${src})`; s.style.backgroundSize = 'cover'; s.style.backgroundPosition = 'center 20%'; s.textContent = ''; }).catch(() => { });
+  }
+};
+window.paintPlayers();
 </script>
 <?php site_foot();

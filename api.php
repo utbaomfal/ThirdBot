@@ -194,6 +194,12 @@ if ($action === 'users') {                      // sök spelare (homepage-sökru
     usort($rows, fn($a, $b) => ($b['exact'] <=> $a['exact']) ?: strcasecmp($a['username'], $b['username']));
     out(['users' => array_slice(array_map(fn($u) => ['id' => $u['id'], 'username' => $u['username'], 'display' => $u['display']], $rows), 0, 12)]);
 }
+if ($action === 'equipped') {                   // vad andra anvandare har utrustat (offentligt, som Roblox) - portrait-rendering pa hemsidan
+    $ids = array_slice(array_filter(array_map('intval', explode(',', (string)($_GET['ids'] ?? ''))), fn($v) => $v > 0), 0, 40);
+    $acc = acc_read()['users']; $eq = [];
+    foreach ($ids as $i) { $u = $acc[(string)$i] ?? null; $eq[$i] = is_array($u) ? array_values(array_slice($u['equipped'] ?? [], 0, 12)) : []; }
+    out(['ok' => true, 'eq' => $eq]);
+}
 if ($action === 'get') {
     $id = $_GET['id'] ?? ''; if (!valid_id($id)) fail('Ogiltigt id.');
     $g = read_game($id); if (!$g) fail('Spelet finns inte.', 404);

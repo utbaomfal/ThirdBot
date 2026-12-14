@@ -543,7 +543,7 @@ const recApi = {
 const statsOf = () => { if (!rbx) return []; const ls = rbx.nodes.player.c.find(c => c.name === 'leaderstats'); return ls ? ls.c.filter(c => /^(String|Number|Int|Bool)Value$/.test(c.cls)).slice(0, 4).map(c => ({ name: c.name, value: typeof c.p.Value === 'number' && Number.isInteger(c.p.Value) ? c.p.Value.toLocaleString('en-US') : String(c.p.Value) })) : []; };
 const avView = import('./avatarview.js' + V);
 const menu = createGameMenu({
-  thumb: seed => avView.then(v => v.avatarImage(seed, CFG)),
+  thumb: (seed, eq) => avView.then(v => v.avatarImage(seed, CFG, eq || [])),   // eq = kläderna (porträtt i Esc-menyn)
   user: ACC, gameId: CFG.gameId || '', blocked: blockedIds, settings: settingsApi, rec: recApi, getStats: statsOf,
   getPlayers: () => [{ uid: ACC ? ACC.userId : 0, name: myName(), display: ACC ? (ACC.display || ACC.username) : myName(), seed: identity.seed || identity.num, me: true },
     ...[...net.remotes.values()].map(o => ({ uid: o.uid || 0, name: o.name, display: o.name, seed: o.uid || o.num || o.name.length, me: false }))],

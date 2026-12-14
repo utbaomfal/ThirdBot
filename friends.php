@@ -2,6 +2,7 @@
 // Friends-sida (som Roblox): ALLA vanner listas - i spel (gront + spelnamn + Join), online (blatt) och
 // offline (gratt). Vanneragsforfragan, Unfriend och spelsokning for att adda nya vanner.
 require __DIR__ . '/site_ui.php';
+$cfg = require __DIR__ . '/config.php';
 $me = auth_user();
 if (!$me) {
     http_response_code(401); site_head('Friends', $me);
@@ -44,7 +45,7 @@ const hueOf = id => (id * 47) % 360;
 // klisterlapp: statusprickar ritas inuti avatar-cirkeln (position absolute i .av)
 function avWithDot(p, dotCls, size) {
   const fs = size === 'lg' ? 28 : 18, lh = size === 'lg' ? 74 : 40, w = size === 'lg' ? 74 : 40;
-  return `<a class="av" href="profile.php?u=${encodeURIComponent(p.username)}" style="background:hsl(${hueOf(p.id)},45%,42%);width:${w}px;height:${w}px;line-height:${lh}px;font-size:${fs}px${size === 'lg' ? '' : ';margin:0'}" title="${esc(p.display)}">${esc((p.display || '?')[0].toUpperCase())}${dotCls !== undefined ? `<span class="dot ${dotCls}"></span>` : ''}</a>`;
+  return `<a class="av" data-uid="${p.id}" href="profile.php?u=${encodeURIComponent(p.username)}" style="background:hsl(${hueOf(p.id)},45%,42%);width:${w}px;height:${w}px;line-height:${lh}px;font-size:${fs}px${size === 'lg' ? '' : ';margin:0'}" title="${esc(p.display)}">${esc((p.display || '?')[0].toUpperCase())}${dotCls !== undefined ? `<span class="dot ${dotCls}"></span>` : ''}</a>`;
 }
 
 async function loadFriends() {
@@ -62,6 +63,7 @@ async function loadFriends() {
   }).join('');
   document.getElementById('none').style.display = j.friends.length ? 'none' : '';
   grid.querySelectorAll('[data-un]').forEach(b => { b.onclick = async () => { if (!confirm('Remove this friend?')) return; b.disabled = true; await social('friend', { op: 'unfriend', id: +b.dataset.un }); loadFriends(); }; });
+  if (window.paintAvatars) window.paintAvatars();          // riktiga avatarportratt med klader (modulen nedan)
 }
 
 // spelarsokning -> skicka vennagsforfragan (relationen hamtas via social.php?action=status)
@@ -98,5 +100,26 @@ document.getElementById('q').addEventListener('input', () => { clearTimeout(sear
 const beat = () => { if (!document.hidden) fetch('social.php?action=presence', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch' }, body: '{}' }).catch(() => { }); };
 beat(); loadFriends(); doSearch();
 setInterval(beat, 45000); setInterval(() => { if (!document.hidden) loadFriends(); }, 30000);
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script type="module">
+// Portratt med klador/hattar: varje avatar-cirkel renderas som en liten 3D-bild av spelarens
+// riktiga avatar (samma rigg + utrustning som i spelet).
+const CFG = <?= json_encode(['character' => $cfg['character'], 'animation' => $cfg['animation']]) ?>;
+window.paintAvatars = async () => {
+  const { avatarImage, equipOf } = await import('./js/avatarview.js?v=<?= (int)max(array_map('filemtime', glob(__DIR__ . '/js/*.js'))) ?>');
+  const els = [...document.querySelectorAll('.fc .av[data-uid], .ur .av[data-uid]')].filter(a => !a.style.backgroundImage);
+  if (!els.length) return;
+  const eq = await equipOf([...new Set(els.map(a => +a.dataset.uid))]);
+  for (const a of els) {
+    const uid = +a.dataset.uid;
+    const d = a.querySelector('.dot'); const dot = d ? d.className.split(/\s+/).filter(c => c !== 'dot').join(' ') : null;
+    avatarImage(uid, CFG, eq[uid] || []).then(src => {
+      a.style.backgroundImage = `url(${src})`; a.style.backgroundSize = 'cover'; a.style.backgroundPosition = 'center 20%';
+      a.innerHTML = dot !== null ? `<span class="dot ${dot}"></span>` : '';
+    }).catch(() => { });
+  }
+};
+window.paintAvatars();
 </script>
 <?php site_foot();
