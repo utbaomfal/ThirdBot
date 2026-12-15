@@ -16,12 +16,14 @@ export const CAN_MANAGE = new Set(['owner', 'admin']);
 export const PALETTE = ['#e05656', '#e0a83c', '#42c76b', '#3ca4e0', '#9a5ce0', '#e05ca4'];
 
 async function post(action, body) {
+  const ac = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+  const to = ac ? setTimeout(() => ac.abort(), 12000) : null;   // haengande request (delaade hosts) faar ALDRIG fraesa inflight foer alltid
   let r;
   try {
-    r = await fetch('api.php?action=' + action, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch' }, body: JSON.stringify(body) });
+    r = await fetch('api.php?action=' + action, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch' }, body: JSON.stringify(body), signal: ac ? ac.signal : undefined });
   } catch (e) {
-    throw new Error('network (' + (e && e.message || e) + ')');
-  }
+    throw new Error((e && e.name === 'AbortError') ? 'timeout (12 s)' : 'network (' + (e && e.message || e) + ')');
+  } finally { if (to) clearTimeout(to); }
   const txt = await r.text();                       // servern MASTE svara JSON – om hosten laegger in HTML/felmeddelande (t.ex. rate limit-sida) ska det synas tydligt
   let j = null;
   try { j = JSON.parse(txt); } catch (e) {
@@ -61,12 +63,17 @@ export function createCollab({ gameId, me, interval = 1400 }) {
     return api.presence[String(uid)] || null;
   }
   async function tick() {
-    if (api.stopped || api.inflight || !api.id || !api.uid) return;
-    api.inflight = true;
+    if (api.stopped || !api.id || !api.uid) return;
+    if (api.inflight) {                             // saekerhetsventil: en request som hängt sig > 20 s blokerar aldrig laengre (annars fryser ALLT – live-synk/markoerer – tills refresh)
+      if (Date.now() - (api._tsent || 0) > 20000) api.inflight = false; else return;
+    }
+    api.inflight = true; api._tsent = Date.now();
+    const round = (api._round || 0) + 1; api._round = round;   // foeraaldrade svar (efter ventil-reset) faar ALDRIG spola tillbaka seq
     const ops = api.pending; api.pending = [];
     try {
       const first = api.seq === 0;             // foersta synken: kartan aer redan aktuell (haemtad via get) – replaya ALDRIG gamla events (de duplicerar objekt vid refresh)
       const j = await post('collab_sync', { id: api.id, since: api.seq, ops, pres: api.pres });
+      if (round !== api._round) { api.pending = ops.concat(api.pending); return; }   // gamla rundan: kasta svaret, koa ops igen
       api.err = ''; api.online = true;
       api.seq = j.seq || api.seq; api.role = j.role || api.role; api.members = j.members || {}; api.presence = j.presence || {};
       for (const ev of j.events || []) {
@@ -79,9 +86,8 @@ export function createCollab({ gameId, me, interval = 1400 }) {
       fire(api._st, api);
     } catch (e) {
       api.pending = ops.concat(api.pending);      // forsok igen: gaar inte att tappa bort andringar
-      api.online = false; api.err = String(e && e.message || e);
-      fire(api._st, api);
-    } finally { api.inflight = false; }
+      if (round === api._round) { api.online = false; api.err = String(e && e.message || e); fire(api._st, api); }
+    } finally { if (round === api._round) api.inflight = false; }
   }
   api.start = () => {                        // dynamisk hastighet: snabbare poll nar nagon annan ar online (mjukare markorer/cursors)
     api.stopped = false; clearTimeout(api.timer); clearInterval(api.timer);

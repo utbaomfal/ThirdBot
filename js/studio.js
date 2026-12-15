@@ -354,6 +354,7 @@ function collabStatus() {
   if (!el) { el = document.createElement('div'); el.id = 'collabbar'; el.onclick = teamDialog; document.body.appendChild(el); }
   const n = collab.peers().length + 1;
   const err = collab.online ? '' : String(collab.err || 'offline');
+  el.classList.toggle('off', !collab.online);
   el.textContent = '👥 Team Create: ' + n + ' online' + (collab.online ? '' : ' (offline – ' + err.slice(0, 60) + ')');
   el.title = 'Open Team Create' + (collab.online ? '' : '\nSenaste felet: ' + err);
 }
@@ -1602,6 +1603,7 @@ coCss.textContent = `
   .ex .com.edit { width:auto; height:auto; border-radius:3px; padding:0 3px; font-size:9px; line-height:12px; color:#111; }
   #collabbar { position:fixed; left:10px; bottom:10px; z-index:40; background:#1d2129; color:#e8eaed; border:1px solid rgba(255,255,255,.12); border-radius:8px; padding:6px 10px; font-size:12px; cursor:pointer; user-select:none; }
   #collabbar:hover { border-color:#3ca4e0; }
+  #collabbar.off { background:#4a1d1d; border-color:#e05656; color:#ffd9d9; }
   #collabnote { position:fixed; left:50%; transform:translateX(-50%); bottom:56px; z-index:60; background:rgba(20,24,32,.95); color:#e8eaed; border:1px solid rgba(255,255,255,.15); border-radius:8px; padding:7px 12px; font-size:12px; opacity:0; pointer-events:none; transition:opacity .25s; }
   #collabnote.on { opacity:1; }
   #tc-body .tcr { display:flex; align-items:center; gap:8px; padding:6px 4px; border-bottom:1px solid rgba(255,255,255,.07); }
