@@ -469,7 +469,8 @@ function updateTeamDlg() {
   const ownerUid = +(Object.entries(members).find(([, m]) => m.r === 'owner') || [0])[0];
   const keepInv = body.querySelector('#tc-user') ? body.querySelector('#tc-user').value : '';
   const rows = Object.entries(members).sort((a, b) => (+a[1].o || 0) - (+b[1].o || 0)).map(([uid, m]) => {
-    const p = pres[uid], online = p && (Date.now() / 1000 - (+p.t || 0)) <= 12;
+    const presOf = u2 => { for (const q of Object.values(pres)) if ((+q.u || 0) === +u2) return q; return pres[String(u2)] || null; };   // presence keyas per session
+    const p = presOf(uid), online = p && (Date.now() / 1000 - (+p.t || 0)) <= 12;
     const st = online ? (p.s || 'Online') : 'Offline';
     const roleSel = collab.role === 'owner' && +uid !== ownerUid
       ? '<select class="tc-role" data-uid="' + uid + '">' + ROLES.filter(r => r !== 'owner').map(r => '<option value="' + r + '"' + (m.r === r ? ' selected' : '') + '>' + ROLE_LABEL[r] + '</option>').join('') + '</select>'

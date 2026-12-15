@@ -8,6 +8,7 @@
 // Ägarskap = hemlig token som webbläsaren sparar när man publicerar (inga konton).
 
 require_once __DIR__ . '/games_lib.php';
+ini_set('display_errors', '0');                    // api.php aer ren JSON: notices/varningar faer ALDRIG korrumpera svaret (bryter collab-sync i klienten)
 require_once __DIR__ . '/avatar_items_lib.php';
 const MAX_GAMES = 1000;
 const MAX_BODY  = 6000000;     // byte
@@ -188,10 +189,10 @@ function collab_find_path($list, $id, $trail = []) {
     }
     return null;
 }
-function collab_at(&$map, $path) {
-    $cur = &$map;
-    foreach ($path as $k) { if (!is_array($cur)) return null; $cur = &$cur[$k]; }
-    return $cur;
+function &collab_at(&$map, $path) {                // RETURERAR REFERENS: mutationer via $node = &collab_at(...) ska landa i kartan
+    $ref = &$map;
+    foreach ($path as $k) { if (!is_array($ref)) { $null = null; return $null; } $ref = &$ref[$k]; }
+    return $ref;
 }
 function collab_find_full(&$map, $id) {            // sokvaeg fran roten (inkl root-nyckel), t.ex. ['workspace', 0, 'c', 3]
     foreach (['workspace', 'startergui', 'serverscriptservice', 'replicatedstorage', 'serverstorage'] as $rk) {
@@ -621,7 +622,7 @@ if ($action === 'collab_sync') {                 // hjartat: en runda = skicka o
     // presence: vem aer online och vad goer hen
     $pres = is_array($in['pres'] ?? null) ? $in['pres'] : [];
     $p = [
-        't' => time(), 'n' => (string)$me['username'], 'r' => $role, 'c' => collab_color($d, $meId), 'sid' => $mySid,
+        't' => time(), 'u' => $meId, 'n' => (string)$me['username'], 'r' => $role, 'c' => collab_color($d, $meId), 'sid' => $mySid !== '' ? $mySid : (string)$meId,
         's' => text($pres['s'] ?? '', 32), 'sel' => [], 'cur' => null, 'pos' => null, 'dir' => null, 'open' => [],
     ];
     if (is_array($pres['sel'] ?? null)) { foreach (array_slice($pres['sel'], 0, 60) as $x) if (is_numeric($x)) $p['sel'][] = (int)$x; }
@@ -633,8 +634,9 @@ if ($action === 'collab_sync') {                 // hjartat: en runda = skicka o
     if (is_array($pres['dir'] ?? null) && count($pres['dir']) === 3) $p['dir'] = array_map(fn($x) => (float)num($x, -5000, 5000, 0), array_values($pres['dir']));
     if (is_array($pres['open'] ?? null)) { foreach (array_slice($pres['open'], 0, 12) as $x) if (is_numeric($x)) $p['open'][] = (int)$x; }
     if (!is_array($d['pres'])) $d['pres'] = [];
-    $d['pres'][(string)$meId] = $p;
-    foreach ($d['pres'] as $u => $pp) if ((int)$u !== (int)$meId && (time() - (int)($pp['t'] ?? 0)) > COLLAB_PRESENCE_TTL * 5) unset($d['pres'][$u]);
+    $myKey = $mySid !== '' ? $mySid : (string)$meId;         // nyckla per SESSION (inte uid): samma konto i tva fonster = tva markorer, ingen skriver over den andra
+    $d['pres'][$myKey] = $p;
+    foreach ($d['pres'] as $u => $pp) if ($u !== $myKey && (time() - (int)($pp['t'] ?? 0)) > COLLAB_PRESENCE_TTL * 5) unset($d['pres'][$u]);
     collab_write($id, $d);
     // events sedan "since"
     $since = (int)($in['since'] ?? 0);

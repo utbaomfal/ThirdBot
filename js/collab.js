@@ -37,7 +37,7 @@ export function createCollab({ gameId, me, interval = 1400 }) {
   function onEvent(fn) { api._ev.push(fn); }
   function onState(fn) { api._st.push(fn); }
   function send(op) {                        // koa opp; skickas i naesta poll-runda
-    if (!CAN_EDIT.has(api.role)) return false;
+    if (api.role && !CAN_EDIT.has(api.role)) return false;   // okand roll (foersta synken) koas – servern gaar alltid behorigheterna
     if (op && op.kind === 'source') {        // coalescera: bara senaste kodsavrunden per script behover skickas
       for (let i = api.pending.length - 1; i >= 0; i--) if (api.pending[i] && api.pending[i].kind === 'source' && api.pending[i].id === op.id) api.pending.splice(i, 1);
     }
@@ -46,15 +46,25 @@ export function createCollab({ gameId, me, interval = 1400 }) {
     return true;
   }
   function setPresence(patch) { Object.assign(api.pres, patch); }
+  function presOf(uid) {                     // hitta presence-post foer en uid (poster keyas nu per session/sid)
+    for (const p of Object.values(api.presence || {})) if ((+p.u || 0) === +uid) return p;
+    return api.presence[String(uid)] || null;
+  }
   async function tick() {
     if (api.stopped || api.inflight || !api.id || !api.uid) return;
     api.inflight = true;
     const ops = api.pending; api.pending = [];
     try {
+      const first = api.seq === 0;             // foersta synken: kartan aer redan aktuell (haemtad via get) – replaya ALDRIG gamla events (de duplicerar objekt vid refresh)
       const j = await post('collab_sync', { id: api.id, since: api.seq, ops, pres: api.pres });
       api.err = ''; api.online = true;
       api.seq = j.seq || api.seq; api.role = j.role || api.role; api.members = j.members || {}; api.presence = j.presence || {};
-      for (const ev of j.events || []) { if (ev.uid === api.uid && (!ev.sid || ev.sid === api.sid)) continue; for (const k of (ev.id ? [ev.id] : [])) api.lastEdit[k] = { n: ev.n, c: (api.presence[ev.uid] || {}).c || PALETTE[0], t: Date.now() }; fire(api._ev, ev); }
+      for (const ev of j.events || []) {
+        if (first) continue;
+        if (ev.uid === api.uid && (!ev.sid || ev.sid === api.sid)) continue;
+        for (const k of (ev.id ? [ev.id] : [])) api.lastEdit[k] = { n: ev.n, c: (presOf(ev.uid) || {}).c || PALETTE[0], t: Date.now() };
+        fire(api._ev, ev);
+      }
       for (const k of Object.keys(api.lastEdit)) if (Date.now() - api.lastEdit[k].t > 30000) delete api.lastEdit[k];
       fire(api._st, api);
     } catch (e) {
@@ -76,10 +86,18 @@ export function createCollab({ gameId, me, interval = 1400 }) {
   api.invite = (username, role) => post('collab_invite', { id: api.id, username, role });
   api.setRole = (uid2, role) => post('collab_role', { id: api.id, uid: uid2, role });
   api.remove = uid2 => post('collab_remove', { id: api.id, uid: uid2 });
-  // andra anvandaras live-narvaro (utan mig): [{ uid, n, c, r, s, sel, cur, pos, open }]
+  // andras live-narvaro per SESSION: samma konto i tva fonster = tva peers (olika faerg), ingen dols av uid-filter
   api.peers = () => {
-    const out = [];
-    for (const [u, p] of Object.entries(api.presence || {})) { if (+u === api.uid) continue; out.push({ uid: +u, n: p.n, c: p.c || PALETTE[0], r: p.r, s: p.s, sel: p.sel || [], cur: p.cur, pos: p.pos, dir: p.dir, open: p.open || [] }); }
+    const out = [], seenUid = new Map();
+    for (const [key, p] of Object.entries(api.presence || {})) {
+      if (key === api.sid || p.sid === api.sid) continue;                    // min egen session
+      if (!p.sid && +key === api.uid) continue;                              // gamla poster utan sid (samma konto)
+      const u = +p.u || +key || 0;
+      const dup = seenUid.get(u) || 0; seenUid.set(u, dup + 1);
+      let c = p.c || PALETTE[0];
+      if (dup) { const i = PALETTE.indexOf(c); c = PALETTE[(((i < 0 ? 0 : i) + dup) % PALETTE.length + PALETTE.length) % PALETTE.length]; }   // samma konto: skifta faerg per session
+      out.push({ uid: u, n: p.n, c, r: p.r, s: p.s, sel: p.sel || [], cur: p.cur, pos: p.pos, dir: p.dir, open: p.open || [] });
+    }
     return out;
   };
   return api;
