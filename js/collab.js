@@ -102,7 +102,8 @@ export function createCollab({ gameId, me, interval = 1400 }) {
   api.invite = (username, role) => post('collab_invite', { id: api.id, username, role });
   api.setRole = (uid2, role) => post('collab_role', { id: api.id, uid: uid2, role });
   api.remove = uid2 => post('collab_remove', { id: api.id, uid: uid2 });
-  // andras live-narvaro per SESSION: samma konto i tva fonster = tva peers (olika faerg), ingen dols av uid-filter
+  // andras live-narvaro per SESSION: samma konto i tva fonster = tva peers (olika faerg), ingen dols av uid-filter.
+  // key = unik sessionsnyckel: 3D-markoerer och cursors MASTE keyas per session (inte uid) sa tva fonster med samma konto blir tva markoerer.
   api.peers = () => {
     const out = [], seenUid = new Map();
     for (const [key, p] of Object.entries(api.presence || {})) {
@@ -112,7 +113,7 @@ export function createCollab({ gameId, me, interval = 1400 }) {
       const dup = seenUid.get(u) || 0; seenUid.set(u, dup + 1);
       let c = p.c || PALETTE[0];
       if (dup) { const i = PALETTE.indexOf(c); c = PALETTE[(((i < 0 ? 0 : i) + dup) % PALETTE.length + PALETTE.length) % PALETTE.length]; }   // samma konto: skifta faerg per session
-      out.push({ uid: u, n: p.n, c, r: p.r, s: p.s, sel: p.sel || [], cur: p.cur, pos: p.pos, dir: p.dir, open: p.open || [] });
+      out.push({ key: p.sid || key, uid: u, n: p.n, c, r: p.r, s: p.s, sel: p.sel || [], cur: p.cur, pos: p.pos, dir: p.dir, open: p.open || [] });
     }
     return out;
   };

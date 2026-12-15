@@ -5,7 +5,7 @@ $me = auth_user();
 $ver = max(filemtime(__FILE__), ...array_map('filemtime', glob(__DIR__ . '/js/*.js')));
 // Byggmarkoer: syns i Team Create-dialogen – sa man DIRECT kan se att den nya koden faktiskt aer deployad
 // (faest vaerde per release: gamla releaser har ingen markoer => "okänd – gammal kod?")
-$build = 'TC3-legacyfix';
+$build = 'TC4-rework';
 ?><!DOCTYPE html>
 <html lang="en">
 <head>

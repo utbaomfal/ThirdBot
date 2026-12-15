@@ -57,7 +57,7 @@ const snapTo = (v, s) => s > 0 ? Math.round(v / s) * s : v;
 let sceneDirty = false, guiDirty = false;
 let run = null;                // pågående testkörning inuti Studio: { fr, editMap, editSel, timer }
 let collab = null;             // Team Create-motor (js/collab.js): aktiv när ett publicerat spel är öppet
-const coOverlays = new Map();  // uid -> 3D-markering (sfär + pil + namn + urvalsbox) per collaborator
+const coOverlays = new Map();  // sessionsnyckel -> 3D-markering (sfär + pil + namn + urvalsbox) per collaborator-SESSION (samma konto i två fönster = två markörer)
 
 // ---- instansträdet ----
 const listOf = spec => typeof spec === 'string' ? map[spec] : spec.c;
@@ -424,8 +424,9 @@ function collab3D(dt) {
   const peers = collab.peers();
   const k = Math.min(1, (dt || 0.016) * 8);           // mjuk interpolation: position + rotation följer utan hack
   for (const p of peers) {
-    let o = coOverlays.get(p.uid);
-    if (!o) { o = coMakeOverlay(p.c, p.n); scene.add(o.grp); scene.add(o.box); coOverlays.set(p.uid, o); }
+    const okey = p.key || ('u' + p.uid);               // keya per SESSION – uid kolliderar när samma konto har två fönster
+    let o = coOverlays.get(okey);
+    if (!o) { o = coMakeOverlay(p.c, p.n); scene.add(o.grp); scene.add(o.box); coOverlays.set(okey, o); }
     o.grp.visible = !!p.pos;
     if (p.pos) {                                        // position aendras ENDAST nar collaboratorns musposition i vaerlden aendras
       o.grp.position.x += (p.pos[0] - o.grp.position.x) * k;
@@ -444,8 +445,8 @@ function collab3D(dt) {
     o.box.visible = !!part;
     if (part) { o.box.scale.set(Math.max(0.1, part.sx + 0.15), Math.max(0.1, part.sy + 0.15), Math.max(0.1, part.sz + 0.15)); o.box.position.set(part.x, part.y, part.z); }
   }
-  const uids = new Set(peers.map(p => p.uid));
-  for (const [uid, o] of coOverlays) if (!uids.has(uid)) { scene.remove(o.grp); scene.remove(o.box); coOverlays.delete(uid); }
+  const keys = new Set(peers.map(p => p.key || ('u' + p.uid)));
+  for (const [okey, o] of coOverlays) if (!keys.has(okey)) { scene.remove(o.grp); scene.remove(o.box); coOverlays.delete(okey); }
 }
 function coMarkers(id) {
   if (!collab || !collab.id) return '';

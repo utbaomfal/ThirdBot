@@ -393,10 +393,10 @@ function createScriptEditor(opts) {
     try { doCommit(); } catch (e) { }
     renderTabs();
   }
-  function liveSync(d) {                            // realtid: skicka koden medan man skriver (debounced, sparar inte lokalt)
+  function liveSync(d) {                            // realtid: skicka koden medan man skriver (debounced 350 ms, sparas inte lokalt)
     if (!collabLive || !d) return;
     clearTimeout(d.liveT);
-    d.liveT = setTimeout(() => { if (d.ta.value !== d.saved) { try { collabLive(d.node, d.ta.value); } catch (e) { } } }, 700);
+    d.liveT = setTimeout(() => { if (d.ta.value !== d.saved) { try { collabLive(d.node, d.ta.value); } catch (e) { } } }, 350);
   }
 
   // ---- tabs + docs ----
@@ -434,7 +434,7 @@ function createScriptEditor(opts) {
       const d = { node, doc, pre, ta, saved: String(node.p.Source || ''), errLine: 0, errMsg: '' };
       ta.value = d.saved;
       docs.push(d); i = docs.length - 1;
-      ta.addEventListener('input', () => { render(d); dirtyCheck(d); onInput(d); liveSync(d); });
+      ta.addEventListener('input', () => { d.lastType = Date.now(); render(d); dirtyCheck(d); onInput(d); liveSync(d); });
       ta.addEventListener('scroll', () => { d.pre.scrollTop = ta.scrollTop; d.pre.scrollLeft = ta.scrollLeft; gutterEl.scrollTop = ta.scrollTop; placeErrline(d); closeAC(); renderPeers(); });
       ta.addEventListener('input', () => renderPeers());
       ta.addEventListener('keyup', () => { statusUpdate(d); updateSignature(d); });
@@ -451,6 +451,7 @@ function createScriptEditor(opts) {
   function closeDoc(i) {
     if (docs[i] && docs[i].liveT) clearTimeout(docs[i].liveT);
     const d = docs[i]; if (!d) return;
+    if (d.pendT) { clearTimeout(d.pendT); if (d.pendSrc != null) { d.node.p.Source = d.pendSrc; d.saved = d.pendSrc; } d.pendSrc = null; }   // koad remote-andring landar i noden vid stangning
     if (d.ta.value !== d.saved) saveDoc(d);
     d.doc.remove(); docs.splice(i, 1);
     if (!docs.length) { se.style.display = 'none'; active = -1; worldOn = false; barEl.style.display = 'none'; if (barEl.parentNode) barEl.parentNode.removeChild(barEl); return; }
@@ -498,15 +499,93 @@ function createScriptEditor(opts) {
     const it = acItems[acIdx];
     const ta = d.ta, p = ta.selectionStart;
     const ws = d.acWordStart != null ? d.acWordStart : p;
-    ta.setRangeText(it.name, ws, p, 'end');
+    ta.setRangeText(it.name + (it.suffix || ''), ws, p, 'end');       // suffix = avslutande citattecken foer strang-forslag
     closeAC(); onInput(d); statusUpdate(d);
     return true;
+  }
+
+  // ---- Explorer-forslag: WaitForChild("...") / FindFirstChild("...") foreslar objekt ur Explorer-tradet ----
+  let acIdxCache = null;                                              // { map, par, byId, names } – byggs om nar kartan byts
+  function acIndex() {
+    const map = (() => { try { return getMap(); } catch (e) { return null; } })();
+    if (!map) return null;
+    if (acIdxCache && acIdxCache.map === map) return acIdxCache;
+    const par = new Map(), byId = new Map(), names = new Set();
+    const walk = (list, parent) => { for (const n of (list || [])) { if (!n || typeof n !== 'object') continue; par.set(n, parent); if (n.id != null) byId.set(n.id, n); if (n.name) names.add(n.name); if (n.c) walk(n.c, n); } };
+    for (const rk of ['workspace', 'startergui', 'serverscriptservice', 'replicatedstorage', 'serverstorage']) walk(map[rk], rk);
+    acIdxCache = { map, par, byId, names };
+    return acIdxCache;
+  }
+  const AC_CHILD_METHODS = /^(WaitForChild|waitForChild|FindFirstChild|findFirstChild)$/;
+  const AC_CLASS_METHODS = /^(FindFirstChildOfClass|findFirstChildOfClass)$/;
+  function acEvalRecv(expr, d, idx) {                                 // mottagare => {node} | {list} | null (workspace, game.Workspace, script.Parent, workspace.Part, game:GetService("Workspace"))
+    const toks = String(expr).match(/[A-Za-z_]\w*|[.:]\s*[A-Za-z_]\w*|[.:]\s*GetService\s*\(\s*["'][\w]+["']\s*\)|[.:]\s*FindFirstChild\s*\(\s*["'][\w]+["']\s*\)/g);
+    if (!toks || !toks.length) return null;
+    let cur = null;
+    const first = toks[0];
+    if (first === 'workspace' || first === 'Workspace') cur = { list: (idx.map.workspace || []) };
+    else if (first === 'script') cur = d && d.node ? { node: d.node } : null;
+    else if (first === 'game') cur = { game: true };
+    else { const t = resolveBase(first, localVars(d.ta.value)); if (t && t.indexOf('service:') === 0) { const s = t.slice(8); cur = s === 'Workspace' ? { list: (idx.map.workspace || []) } : { svc: s }; } else return null; }
+    for (let i = 1; i < toks.length; i++) {
+      const t = toks[i].trim(); let g;
+      if (t[0] === ':' && (g = t.match(/GetService\s*\(\s*["'](\w+)["']\s*\)/))) {
+        if (!cur || !cur.game) return null;
+        const s = g[1]; cur = s === 'Workspace' ? { list: (idx.map.workspace || []) } : { svc: s }; continue;
+      }
+      if (t[0] === ':' && (g = t.match(/FindFirstChild\s*\(\s*["'](\w+)["']\s*\)/))) {
+        const nm = g[1]; const kids = cur && cur.node ? (cur.node.c || []) : (cur && cur.list ? cur.list : []);
+        const hit = kids.find(c => c.name === nm); cur = hit ? { node: hit } : null; continue;
+      }
+      if (t[0] !== '.') return null;
+      const prop = t.slice(1).trim();
+      if (prop === 'Parent') {
+        if (cur && cur.node) { const par = idx.par.get(cur.node); cur = typeof par === 'string' ? { list: idx.map[par] || [] } : (par ? { node: par } : null); }
+        else cur = null;
+        if (!cur) return null;
+        continue;
+      }
+      if (prop === 'Name' || prop === 'ClassName') return null;      // blir en strang – inga barn att foresla
+      if (cur && cur.game && (prop === 'Workspace' || prop === 'workspace')) { cur = { list: idx.map.workspace || [] }; continue; }
+      const kids = cur && cur.node ? (cur.node.c || []) : (cur && cur.list ? cur.list : []);
+      const hit = kids.find(c => c.name === prop);
+      if (!hit) return null;
+      cur = { node: hit };
+    }
+    if (cur && cur.game) return { list: [] };
+    return cur;
+  }
+  function acChildSuggestions(d) {                                    // null om caret inte aer inuti ett strang-argument foer barnsokning
+    const ta = d.ta, p = ta.selectionStart, before = ta.value.slice(0, p);
+    const m = before.match(/[:.]\s*(\w+)\s*\(\s*(["'])((?:[^"']|\\.)*)$/);
+    if (!m) return null;
+    const method = m[1], q = m[2], typed = m[3];
+    const short = SIGS[method] !== undefined ? method : method.split(/[.:]/).pop();
+    if (SIGS[short] === undefined) return null;                       // bara kanda barnsokande-metoder
+    if (/,[^"']*$/.test(typed)) return null;                          // andra argumentet (t.ex. timeout) => ingen barnlista
+    const idx = acIndex(); if (!idx) return null;
+    let pool;
+    if (AC_CLASS_METHODS.test(method)) { const s = new Set(); for (const [, n] of idx.byId) s.add(n.cls); pool = [...s]; }
+    else {
+      const target = acEvalRecv(before.slice(0, m.index), d, idx);
+      if (target && target.node) pool = (target.node.c || []).map(c => c.name).filter(Boolean);
+      else if (target && target.list) pool = target.list.map(c => c.name).filter(Boolean);
+      else pool = [...idx.names];                                     // okand mottagare (t.ex. character): foresla alla namn i tradet
+    }
+    let list = pool.filter(n => !typed || n.toLowerCase().startsWith(typed.toLowerCase()));
+    if (!list.length) list = pool.filter(n => !typed || n.toLowerCase().includes(typed.toLowerCase()));
+    if (!list.length) return null;
+    const items = list.slice(0, 30).map(n => ({ name: n, kind: 's', doc: 'Objekt i Explorer-trädet.', suffix: q }));
+    return { items, wordStart: p - typed.length };
   }
 
   // forslag: meddelande-mottagare + lokala + globals + keywords
   function collectSuggestions(d, force) {
     const ta = d.ta, p = ta.selectionStart;
     const before = ta.value.slice(0, p);
+    // 1) strang-argument till barnsokning: WaitForChild("..." foresler Explorer-objekt (som Roblox Studio)
+    const sm = acChildSuggestions(d);
+    if (sm) { buildAC(d, sm.items, sm.wordStart); return; }
     const wmatch = before.match(/[A-Za-z_][A-Za-z0-9_]*$/);
     const word = wmatch ? wmatch[0] : '';
     const lineStart = before.lastIndexOf('\n') + 1;
@@ -838,14 +917,27 @@ function createScriptEditor(opts) {
     const [l, c0] = lineCol(d.ta.value, a), [, c1] = lineCol(d.ta.value, Math.min(a, b));
     return { id: d.node.id, l, c0, c1, a, b };
   }
-  function refreshSource(node, src) {        // naagon annan sparade: uppdatera bara om jag inte aer mitt inne i egna andringar
+  function refreshSource(node, src) {        // ALLTID synka (anvaendaren ska aldrig behoeva refresh): koas bara om jag aktivt skriver just nu
     src = String(src == null ? '' : src).slice(0, 40000);
     const d = docs.find(x => x.node === node);
-    if (!d) { node.p.Source = src; return 'closed'; }   // stangt dokument: oppna det senare => faerbsk koden
-    if (d.ta.value !== d.saved) return 'dirty';
-    d.ta.value = src; d.saved = src; d.node.p.Source = src;
-    checkDoc(d);
-    if (cur() === d) { placeErrline(d); render(d); }
+    if (!d) { node.p.Source = src; return 'closed'; }   // stangt dokument: oppna det senare => faersk koden
+    const apply = () => {
+      const ta = d.ta;
+      const clean = ta.value === d.saved;             // bevara caret bara nar jag inte har egna osparade andringar mitt i
+      const keepA = clean ? ta.selectionStart : -1, keepB = clean ? ta.selectionEnd : -1;
+      ta.value = src; d.saved = src; d.node.p.Source = src;
+      if (keepA >= 0) { const s = Math.min(keepA, src.length), e = Math.min(Math.max(keepB, s), src.length); try { ta.setSelectionRange(s, e); } catch (err) { } }
+      checkDoc(d);
+      if (cur() === d) { placeErrline(d); render(d); }
+      renderTabs();
+    };
+    if (Date.now() - (d.lastType || 0) < 1500) {      // aktivt skrivande: koa tills tangenterna är stilla – andringen kommer LIKEFULLT (ingen refresh)
+      d.pendSrc = src;
+      clearTimeout(d.pendT);
+      d.pendT = setTimeout(() => { const s = d.pendSrc; d.pendSrc = null; if (s != null) apply(); }, 1600);
+      return 'queued';
+    }
+    apply();
     return 'ok';
   }
 
