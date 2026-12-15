@@ -374,12 +374,12 @@ function collabStart(id, role) {
 setInterval(() => {
   if (!collab || !collab.id) return;
   const act = scriptEditor.docs && scriptEditor.active >= 0 ? scriptEditor.docs[scriptEditor.active] : null;
-  const mw = coMouseWorld(), cf = camBasis(cam).f;
+  const cf = camBasis(cam).f;
   collab.setPresence({
     s: run ? 'Testing Game' : (act ? 'Editing Script' : (sel.length ? 'Selecting Part' : 'Working in Workspace')),
     sel: sel.map(n => n.id).slice(0, 60),
     cur: act ? scriptEditor.cursorState() : null,
-    pos: mw || focusPoint(),
+    pos: coMousePt || focusPoint(),
     dir: [r3(cf[0]), r3(cf[1]), r3(cf[2])],
     open: scriptEditor.openIds ? scriptEditor.openIds() : [],
   });
@@ -391,34 +391,32 @@ function coMakeOverlay(color, name) {
   const grp = new THREE.Group();
   const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.72, depthWrite: false });
   const solid = new THREE.MeshBasicMaterial({ color });
-  const sphere = new THREE.Mesh(new THREE.SphereGeometry(0.45, 16, 12), mat);           // genomskinlig sfaer
-  const arrow = new THREE.Group();                                                      // pilen (pekar mot +Y inuti gruppen; roteras mot kamerariktningen)
-  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.75, 12), solid); cone.position.y = 0.85;
-  const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.85, 8), solid); tail.position.y = 0.05;
+  const sphere = new THREE.Mesh(new THREE.SphereGeometry(0.55, 18, 14), mat);           // genomskinlig sfaer = rotationscentrum (gruppens origo)
+  const arrow = new THREE.Group();                                                      // pilen byggs uppåt laengs +Y och roteras runt ORIGO (sfaerens mittpunkt)
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.34, 1.25, 14), solid); cone.position.y = 1.05;   // bas vid sfaerens yta, spets utaat
+  const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.9, 10), solid); tail.position.y = 0;  // genom sfaerens centrum
   arrow.add(cone); arrow.add(tail);
   const cv = document.createElement('canvas'); cv.width = 256; cv.height = 48;
   const cx = cv.getContext('2d');
   cx.fillStyle = color; cx.font = 'bold 30px system-ui, sans-serif'; cx.textBaseline = 'middle';
   cx.fillText(String(name || '?'), 4, 24);
   const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthTest: false, transparent: true }));
-  spr.scale.set(6, 1.125, 1); spr.position.y = 1.15;
+  spr.scale.set(7, 1.31, 1); spr.position.y = 1.9;
   grp.add(sphere); grp.add(arrow); grp.add(spr);
   grp.renderOrder = 5;
   const box = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color, depthTest: false, transparent: true, opacity: 0.9 }));
   box.visible = false;
-  return { grp, arrow, box, tq: new THREE.Quaternion() };
+  return { grp, arrow, box, tq: new THREE.Quaternion(), sc: 2.5 };
 }
-let coMouse = null;                                                                    // senaste musposition (klientskarm)
-addEventListener('mousemove', e => { coMouse = [e.clientX, e.clientY]; });
-function coMouseWorld() {                                                              // muspositionen i 3D-varlden: ray mot markplanet (eller 30 studs ut)
-  if (!coMouse) return null;
-  const w = vp.clientWidth || 1, h = vp.clientHeight || 1;
-  const rc = canvas.getBoundingClientRect();
-  const r = rayFromScreen(cam, coMouse[0] - rc.left, coMouse[1] - rc.top, w, h); if (!r) return null;
+let coMouse = null, coMousePt = null;                   // 3D-punkten beraknas om BARA nar musen roer sig – kamerarotation faar aldrig flytta markoeren
+addEventListener('mousemove', e => {
+  coMouse = [e.clientX, e.clientY];
+  const w = vp.clientWidth || 1, h = vp.clientHeight || 1, rc = canvas.getBoundingClientRect();
+  const r = rayFromScreen(cam, coMouse[0] - rc.left, coMouse[1] - rc.top, w, h); if (!r) return;
   const g = rayPlaneY(r.o, r.d, 0);
   const hit = g || [r.o[0] + r.d[0] * 30, r.o[1] + r.d[1] * 30, r.o[2] + r.d[2] * 30];
-  return [r3(clamp(hit[0], -2000, 2000)), r3(clamp(hit[1], -100, 2000)), r3(clamp(hit[2], -2000, 2000))];
-}
+  coMousePt = [r3(clamp(hit[0], -2000, 2000)), r3(clamp(hit[1], -100, 2000)), r3(clamp(hit[2], -2000, 2000))];
+});
 function collab3D(dt) {
   if (!collab || !collab.id) { for (const o of coOverlays.values()) o.grp.visible = false; return; }
   const peers = collab.peers();
@@ -427,12 +425,16 @@ function collab3D(dt) {
     let o = coOverlays.get(p.uid);
     if (!o) { o = coMakeOverlay(p.c, p.n); scene.add(o.grp); scene.add(o.box); coOverlays.set(p.uid, o); }
     o.grp.visible = !!p.pos;
-    if (p.pos) {
+    if (p.pos) {                                        // position aendras ENDAST nar collaboratorns musposition i vaerlden aendras
       o.grp.position.x += (p.pos[0] - o.grp.position.x) * k;
       o.grp.position.y += (p.pos[1] - o.grp.position.y) * k;
       o.grp.position.z += (p.pos[2] - o.grp.position.z) * k;
     }
-    if (p.dir && (p.dir[0] || p.dir[1] || p.dir[2])) {  // pilen pekar dar personen tittar (yav + pitch); slerp gor rotationen mjuk
+    const dist = Math.max(3, V.len(V.sub(o.grp.position, cam.pos)));   // konstant skaermstorlek (som i Roblox): skala med avstaandet, mjukt
+    const tsc = clamp(dist * 0.11, 1.6, 14);
+    o.sc += (tsc - o.sc) * k;
+    o.grp.scale.setScalar(o.sc);
+    if (p.dir && (p.dir[0] || p.dir[1] || p.dir[2])) {  // pilen roterar runt sfaerens mittpunkt (gruppens origo) mot kamerariktningen; slerp goer rotationen mjuk
       o.tq.setFromUnitVectors(CO_UP, new THREE.Vector3(p.dir[0], p.dir[1], p.dir[2]).normalize());
       o.arrow.quaternion.slerp(o.tq, k);
     }
