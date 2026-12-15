@@ -353,8 +353,9 @@ function collabStatus() {
   if (!collab || !collab.id) { if (el) el.remove(); return; }
   if (!el) { el = document.createElement('div'); el.id = 'collabbar'; el.onclick = teamDialog; document.body.appendChild(el); }
   const n = collab.peers().length + 1;
-  el.textContent = '👥 Team Create: ' + n + ' online' + (collab.online ? '' : ' (offline – retrying)');
-  el.title = 'Open Team Create';
+  const err = collab.online ? '' : String(collab.err || 'offline');
+  el.textContent = '👥 Team Create: ' + n + ' online' + (collab.online ? '' : ' (offline – ' + err.slice(0, 60) + ')');
+  el.title = 'Open Team Create' + (collab.online ? '' : '\nSenaste felet: ' + err);
 }
 let coSig = '';
 function coPresenceSig() {
@@ -458,7 +459,7 @@ let teamDlg = null, teamDlgOpen = false;
 const coColor = m => PALETTE[((+m.o) || 0) % PALETTE.length];
 function teamDialog() {
   if (!collab || !collab.id) { toast('Open a published game to use Team Create.'); return; }
-  teamDlg = modal('<h2>👥 Team Create</h2><div id="tc-body"></div><div class="acts"><button class="b" data-a="x">Close</button></div>');
+  teamDlg = modal('<h2>👥 Team Create</h2><div id="tc-body"></div><div style="padding:0 14px 8px;color:#888;font-size:12px">Build ' + ((window.STUDIO_CFG && window.STUDIO_CFG.build) || 'okänd – gammal kod?') + ' · Roll: ' + (ROLE_LABEL[collab.role] || collab.role || '?') + ' · seq ' + (collab.seq | 0) + (collab.online ? '' : ' · <b style="color:#c0392b">OFFLINE: ' + String(collab.err || '?').slice(0, 120) + '</b>') + '</div><div class="acts"><button class="b" data-a="x">Close</button></div>');
   teamDlg.el.addEventListener('click', e => { if (e.target.dataset.a === 'x') teamDlg.close(); });
   teamDlgOpen = true; updateTeamDlg();
 }

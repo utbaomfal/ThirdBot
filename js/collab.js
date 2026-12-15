@@ -16,8 +16,18 @@ export const CAN_MANAGE = new Set(['owner', 'admin']);
 export const PALETTE = ['#e05656', '#e0a83c', '#42c76b', '#3ca4e0', '#9a5ce0', '#e05ca4'];
 
 async function post(action, body) {
-  const r = await fetch('api.php?action=' + action, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch' }, body: JSON.stringify(body) });
-  const j = await r.json();
+  let r;
+  try {
+    r = await fetch('api.php?action=' + action, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch' }, body: JSON.stringify(body) });
+  } catch (e) {
+    throw new Error('network (' + (e && e.message || e) + ')');
+  }
+  const txt = await r.text();                       // servern MASTE svara JSON – om hosten laegger in HTML/felmeddelande (t.ex. rate limit-sida) ska det synas tydligt
+  let j = null;
+  try { j = JSON.parse(txt); } catch (e) {
+    const head = txt.replace(/\s+/g, ' ').trim().slice(0, 80);
+    throw new Error(r.status + ' non-JSON' + (head ? ': ' + head : ''));
+  }
   if (j.error) throw new Error(j.error);
   return j;
 }

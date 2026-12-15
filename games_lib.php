@@ -95,6 +95,21 @@ function gm_index_mutate($fn) {
 }
 function gm_is_owner($entryOrGame, $viewerId) { return $viewerId && (int)($entryOrGame['ownerId'] ?? 0) === (int)$viewerId; }
 function gm_can_view($entry, $viewerId) { return !empty($entry['public']) || gm_is_owner($entry, $viewerId); }
+// Legacy-spel (skapat foere ownerId-faeltet infordes) har ingen ownerId => gm_is_owner returnerar false
+// och spelarens EGEN skapare fick 403 i collab_sync (offline => inga markoerer, ingen script-synk).
+// Sjaelvlaekande reparation: om ownerId saaknas och anroparen ar 1000000001 (samma regel som klienten)
+// eller kartans author matchar anvandarnamnet => skriv ownerId i spelFilen + index (repareras en gang foer alla).
+function gm_repair_owner($id, array &$g, $meId, $meName = '') {
+    if (!empty($g['ownerId']) || !$meId) return (int)($g['ownerId'] ?? 0);
+    $isCreator = ((int)$meId === 1000000001) || ((string)($g['map']['author'] ?? '') !== '' && (string)$meName !== '' && (string)$g['map']['author'] === (string)$meName);
+    if (!$isCreator) return 0;
+    $g['ownerId'] = (int)$meId;
+    $f = GAMES_DIR . '/' . $id . '.json';           // atomar skrivning (write_atomic ligger i api.php – haoll den sjaelvstaendig haer)
+    $tmp = $f . '.' . bin2hex(random_bytes(4)) . '.tmp';
+    if (@file_put_contents($tmp, json_encode($g, JSON_UNESCAPED_UNICODE), LOCK_EX) !== false) @rename($tmp, $f); else @unlink($tmp);
+    gm_index_mutate(function (&$games) use ($id, $meId) { if (isset($games[$id]) && empty($games[$id]['ownerId'])) $games[$id]['ownerId'] = (int)$meId; });
+    return (int)$meId;
+}
 
 // ---------- metadata per spel ----------
 function gm_meta($id) {

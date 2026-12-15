@@ -171,7 +171,15 @@ function collab_write($id, $d) {
 }
 function collab_init($id, $ownerUid) {
     $d = collab_read($id);
-    if ($d) return $d;
+    if ($d) {
+        // Reparera gammal meta som initierades med owner uid 0 (legacy-spel foere agarsreparationen)
+        if ($ownerUid && isset($d['members']['0'])) {
+            $z = $d['members']['0']; unset($d['members']['0']);
+            if (!isset($d['members'][(string)(int)$ownerUid])) $d['members'][(string)(int)$ownerUid] = ['r' => 'owner', 'n' => (string)($z['n'] ?? 'Owner'), 'o' => 0];
+            collab_write($id, $d);
+        }
+        return $d;
+    }
     $u = acc_load($ownerUid);
     $d = ['seq' => 0, 'log' => [], 'members' => [(string)(int)$ownerUid => ['r' => 'owner', 'n' => $u ? (string)$u['username'] : 'Owner', 'o' => 0]], 'ver' => [], 'pres' => new stdClass()];
     collab_write($id, $d);
@@ -363,6 +371,7 @@ if ($action === 'equipped') {                   // vad andra anvandare har utrus
 if ($action === 'get') {
     $id = $_GET['id'] ?? ''; if (!valid_id($id)) fail('Ogiltigt id.');
     $g = read_game($id); if (!$g) fail('Spelet finns inte.', 404);
+    gm_repair_owner($id, $g, $meId, $me ? (string)$me['username'] : '');   // legacy-spel: saknad ownerId => agaren fick 403/saknade roll (Team Create offline)
     $own = gm_is_owner($g, $meId);
     $cd = $meId ? collab_init($id, (int)($g['ownerId'] ?? 0)) : null;
     $role = $cd ? collab_role_of($cd, $meId) : '';
@@ -389,6 +398,7 @@ if (!acc_same_origin()) fail('Request blocked.', 403);
 if ($action === 'collab_info') {                 // meta for dialogen (GET)
     $id = $_GET['id'] ?? ''; if (!valid_id($id)) fail('Ogiltigt id.');
     $g = read_game($id); if (!$g) fail('Spelet finns inte.', 404);
+    gm_repair_owner($id, $g, $meId, $me ? (string)$me['username'] : '');
     $d = collab_init($id, (int)($g['ownerId'] ?? 0));
     $role = gm_is_owner($g, $meId) ? 'owner' : collab_role_of($d, $meId);
     $presOut = []; $now = time();
@@ -401,6 +411,7 @@ if ($action === 'collab_invite') {               // bjuda in (max 5 utokar aegar
     if (!valid_id($id)) fail('Ogiltigt id.');
     if (!acc_rate('collabinv:' . $meId, 20, 60)) fail('Slow down a little.', 429);
     $g = read_game($id); if (!$g) fail('Spelet finns inte.', 404);
+    gm_repair_owner($id, $g, $meId, $me ? (string)$me['username'] : '');
     $d = collab_init($id, (int)($g['ownerId'] ?? 0));
     $role = gm_is_owner($g, $meId) ? 'owner' : collab_role_of($d, $meId);
     if (!in_array($role, ['owner', 'admin'], true)) fail('Only the Owner or an Admin can invite collaborators.', 403);
@@ -420,6 +431,7 @@ if ($action === 'collab_role') {                 // andra roll - bara Owner
     $in = read_body(); $id = (string)($in['id'] ?? ''); $uid = (int)($in['uid'] ?? 0);
     if (!valid_id($id)) fail('Ogiltigt id.');
     $g = read_game($id); if (!$g) fail('Spelet finns inte.', 404);
+    gm_repair_owner($id, $g, $meId, $me ? (string)$me['username'] : '');
     $d = collab_init($id, (int)($g['ownerId'] ?? 0));
     if (!gm_is_owner($g, $meId)) fail('Only the Owner can change roles.', 403);
     if (!isset($d['members'][(string)$uid])) fail('That user is not a collaborator.', 404);
@@ -436,6 +448,7 @@ if ($action === 'collab_remove') {               // ta bort medlem - Owner eller
     $in = read_body(); $id = (string)($in['id'] ?? ''); $uid = (int)($in['uid'] ?? 0);
     if (!valid_id($id)) fail('Ogiltigt id.');
     $g = read_game($id); if (!$g) fail('Spelet finns inte.', 404);
+    gm_repair_owner($id, $g, $meId, $me ? (string)$me['username'] : '');
     $d = collab_init($id, (int)($g['ownerId'] ?? 0));
     $role = gm_is_owner($g, $meId) ? 'owner' : collab_role_of($d, $meId);
     if (!in_array($role, ['owner', 'admin'], true)) fail('Only the Owner or an Admin can remove collaborators.', 403);
@@ -489,6 +502,7 @@ if ($action === 'publish') {
         if (!valid_id($id)) fail('Ogiltigt id.');
         $old = read_game($id);
         if (!$old) fail('Spelet finns inte längre.', 404);
+        gm_repair_owner($id, $old, $meId, $me ? (string)$me['username'] : '');   // legacy-spel: saknad ownerId => 403 vid uppdatering
         $cd = collab_read($id); if (!collab_can_edit($cd ?: collab_init($id, (int)($old['ownerId'] ?? 0)), $meId) && !gm_is_owner($old, $meId) && !((int)($old['ownerId'] ?? 0) === 0 && $meId === 1000000001))
             fail('You do not have permission to edit this game (ask the Owner for a Team Create role).', 403);
         $created = $old['created'] ?? $now;
@@ -519,6 +533,7 @@ if ($action === 'delete') {
     $in = read_body(); $id = $in['id'] ?? '';
     if (!valid_id($id)) fail('Ogiltigt id.');
     $g = read_game($id); if (!$g) fail('Spelet finns inte.', 404);
+    gm_repair_owner($id, $g, $meId, $me ? (string)$me['username'] : '');   // legacy-spel: annars kan skaparen inte radera
     if (!gm_is_owner($g, $meId)) fail('Du äger inte det här spelet.', 403);
     @unlink(game_path($id)); @unlink(GAMES_DIR . '/' . $id . '.jpg'); @unlink(GAMES_DIR . '/meta/' . $id . '.json');
     gm_index_mutate(function (&$games) use ($id) { unset($games[$id]); });
@@ -577,6 +592,7 @@ if ($action === 'collab_sync') {                 // hjartat: en runda = skicka o
     if (!valid_id($id)) fail('Ogiltigt id.');
     if (!acc_rate('collab:' . $id . ':' . $meId, 300, 60)) fail('Slow down a little.', 429);
     $g = read_game($id); if (!$g) fail('Spelet finns inte.', 404);
+    gm_repair_owner($id, $g, $meId, $me ? (string)$me['username'] : '');   // legacy-spel: annars 403 "not a collaborator" => helt offline
     $d = collab_init($id, (int)($g['ownerId'] ?? 0));
     $role = gm_is_owner($g, $meId) ? 'owner' : collab_role_of($d, $meId);
     if (!$role) fail('You are not a collaborator on this game.', 403);
