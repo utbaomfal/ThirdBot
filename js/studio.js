@@ -335,7 +335,7 @@ function onCollabEvent(ev) {
       }
     }
   }
-  else if (ev.kind === 'full') refetchMap();
+  else if (ev.kind === 'full') { coNote('Team Create: ' + (ev.n || 'a collaborator') + ' saved the game – refreshing.'); refetchMap(); }
   else if (ev.kind === 'join') { coNote(ev.n + ' joined Team Create (' + (ROLE_LABEL[ev.role] || ev.role) + ').'); if (teamDlgOpen) updateTeamDlg(); }
   else if (ev.kind === 'role') { coNote(ev.n + ' is now ' + (ROLE_LABEL[ev.role] || ev.role) + '.'); if (teamDlgOpen) updateTeamDlg(); }
   else if (ev.kind === 'leave') { coNote(ev.n + ' left Team Create.'); if (teamDlgOpen) updateTeamDlg(); }
@@ -1353,7 +1353,11 @@ async function publishNow() {
   const j = await r.json().catch(() => ({ error: 'The server did not answer correctly (is api.php uploaded?).' }));
   if (j.error) { const e = new Error(j.error); e.status = r.status; throw e; }
   gameId = j.id; saveDraft(); try { window.history.replaceState(null, '', 'studio.php?edit=' + j.id); } catch (e) { } updateGname();
+  coNotifySaved();                                 // alla collaborators ser sparandet live (refetch av det sparade laeget)
   return j;
+}
+function coNotifySaved() {                        // sparning/publicering => 'full'-op => servern loggar refetch-event => alla collaborators hamtar sparad karta
+  if (collab && collab.id && !run && collab.canEdit()) coSend({ kind: 'full', map: sanitizeMap(map) });
 }
 function publishDialog(isNew) {
   if (!USER) return loginPrompt();
